@@ -12,12 +12,6 @@ extension Stream {
             self.reader = reader
             self.writer = writer
         }
-
-        @inlinable
-        public consuming func close() async {
-            await writer.close()
-            await reader.close()
-        }
     }
 }
 
@@ -39,10 +33,19 @@ extension Stream.Duplex where Reader: Sendable & ~Copyable, Writer: ~Copyable {
     @inlinable
     public consuming func session<Result>(
         reading: @Sendable (inout Reader) async -> Void,
-        _ body: (consuming Writer) async -> Result
+        writing body: (consuming Writer) async -> Result
     ) async -> Result {
         var reader = self.reader
         async let _ = reading(&reader)
         return await body(self.writer)
+    }
+}
+
+extension Stream.Duplex where Reader: ~Copyable, Writer: ~Copyable {
+
+    @inlinable
+    public consuming func close() async {
+        await writer.close()
+        await reader.close()
     }
 }

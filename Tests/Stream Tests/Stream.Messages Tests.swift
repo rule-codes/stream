@@ -4,7 +4,7 @@ import Stream
 import Stream_Test_Support
 import Testing
 
-private enum Wrong: Error { case inside }
+private enum Wrong: Swift.Error { case inside }
 
 private struct Framed: Stream.Decoder, Sendable {
 
@@ -28,7 +28,7 @@ private struct Lines: Stream.Decoder, Sendable {
     var open: [Byte] = []
 
     mutating func decode(_ input: Span<Byte>) throws(Wrong) -> sending Stream.Decoded<[Byte]> {
-        for index in 0..<input.count {
+        for index in input.indices {
             if UInt8(bitPattern: input[index]) == 10 {
                 let line = open
                 open = []
@@ -47,20 +47,24 @@ private struct Lines: Stream.Decoder, Sendable {
 
 private enum End: Sendable { case clean, inside, below, limit }
 
-private let plain: [[Byte]] = [pattern(1), [], bytes(65).flatMap { [Byte](repeating: $0, count: 300) }, bytes(1, 2, 3, 4, 5)]
+private let plain: [[Byte]] = [Stream.Laws.pattern(1), [], Stream.Laws.bytes(65).flatMap { [Byte](repeating: $0, count: 300) }, Stream.Laws.bytes(1, 2, 3, 4, 5)]
 
 private func framed(_ messages: ArraySlice<[Byte]>) -> [Byte] {
-    messages.flatMap { bytes(UInt8($0.count >> 8), UInt8($0.count & 255)) + $0 }
+    messages.flatMap { Stream.Laws.bytes(UInt8($0.count >> 8), UInt8($0.count & 255)) + $0 }
 }
 
-private func lines(_ messages: ArraySlice<[Byte]>) -> [Byte] { messages.flatMap { $0 + bytes(10) } }
+private func lines(_ messages: ArraySlice<[Byte]>) -> [Byte] { messages.flatMap { $0 + Stream.Laws.bytes(10) } }
 
 private func run<Decoder: Stream.Decoder & Sendable>(
-    _ decoder: Decoder, _ input: [Byte], piece: Int, limit: Int = 1024, cut: Bool = false
+    _ decoder: Decoder,
+    _ input: [Byte],
+    piece: Int,
+    limit: Cardinal = 1024,
+    cut: Bool = false
 ) async -> (got: [[Byte]], end: End) where Decoder.Message == [Byte] {
     let pair = Stream.Memory.pair(capacity: 64)
     let duplex = Stream.Duplex(reader: pair.second.reader, writer: pair.first.writer)
-    let reader = detach(duplex.reader) { reader -> (got: [[Byte]], end: End) in
+    let reader = Stream.Laws.detach(duplex.reader) { reader -> (got: [[Byte]], end: End) in
         var messages = Stream.Messages(reader, decoder, limit: limit, piece: 50)
         var got: [[Byte]] = []
         do throws(Stream.Messages<Stream.Memory.Reader, Decoder>.Failure) {
@@ -76,13 +80,13 @@ private func run<Decoder: Stream.Decoder & Sendable>(
     }
     var writer = duplex.writer
     do {
-        try await send(&writer, input, piece: piece)
+        try await Stream.Laws.send(&writer, input, piece: piece)
         if cut { await writer.close() } else { try await writer.finish() }
     } catch {}
     return await reader.value
 }
 
-@Suite struct `Stream.Messages Tests` {
+@Suite(.timeLimit(.minutes(1))) struct `Stream.Messages Tests` {
 
     @Test func `the same messages come out for every piece size`() async {
         for piece in 1...310 {
@@ -120,40 +124,40 @@ private func run<Decoder: Stream.Decoder & Sendable>(
     @Test func `a cancelled next loses no byte`() async throws {
         let pair = Stream.Memory.pair(capacity: 64)
         var writer = pair.first.writer
-        let all = framed([bytes(1, 2, 3, 4)])
-        try await send(&writer, Array(all[..<3]))
-        let task = detach(Stream.Messages(pair.second.reader, Framed(), limit: 64)) { messages -> ([Byte]?, Bool) in
+        let all = framed([Stream.Laws.bytes(1, 2, 3, 4)])
+        try await Stream.Laws.send(&writer, Array(all[..<3]))
+        let task = Stream.Laws.detach(Stream.Messages(pair.second.reader, Framed(), limit: 64)) { messages -> ([Byte]?, Bool) in
             var messages = messages
             var cancelled = false
             do { _ = try await messages.next() } catch { cancelled = true }
-            let later = detach(messages) { messages -> [Byte]? in
+            let later = Stream.Laws.detach(messages) { messages -> [Byte]? in
                 var messages = messages
                 return try? await messages.next()
             }
             return (await later.value, cancelled)
         }
-        await pause(milliseconds: 20)
+        await Stream.Laws.pause(milliseconds: 20)
         task.cancel()
-        try await send(&writer, Array(all[3...]))
+        try await Stream.Laws.send(&writer, Array(all[3...]))
         let (message, cancelled) = await task.value
         #expect(cancelled)
-        #expect(message == bytes(1, 2, 3, 4))
+        #expect(message == Stream.Laws.bytes(1, 2, 3, 4))
         try await writer.finish()
     }
 
     @Test func `after a change of protocol the next reader gets the unused bytes, then the rest`() async throws {
         let pair = Stream.Memory.pair(capacity: 64)
         var writer = pair.first.writer
-        try await send(&writer, bytes(1, 10, 2, 3))
+        try await Stream.Laws.send(&writer, Stream.Laws.bytes(1, 10, 2, 3))
         var messages = Stream.Messages(pair.second.reader, Lines(), limit: 64)
         let first = try await messages.next()
         let held = messages.buffered
         var rest = messages.surrender()
-        try await send(&writer, bytes(4))
+        try await Stream.Laws.send(&writer, Stream.Laws.bytes(4))
         try await writer.finish()
-        let got = await collect(&rest)
-        #expect(first == bytes(1))
+        let got = await Stream.Laws.collect(&rest)
+        #expect(first == Stream.Laws.bytes(1))
         #expect(held == 2)
-        #expect(got.bytes == bytes(2, 3, 4))
+        #expect(got.bytes == Stream.Laws.bytes(2, 3, 4))
     }
 }

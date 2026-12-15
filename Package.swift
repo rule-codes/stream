@@ -16,16 +16,17 @@ let package = Package(
         .library(name: "Stream Test Support", targets: ["Stream Test Support"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/rule-codes/byte", branch: "main"),
+        .package(url: "https://github.com/rule-codes/byte", branch: "main", traits: ["Ownership"]),
+        .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
         .package(url: "https://github.com/rule-codes/either", branch: "main"),
         .package(url: "https://github.com/rule-codes/iterator", branch: "main"),
-        .package(url: "https://github.com/rule-codes/lock", branch: "main"),
     ],
     targets: [
         .target(
             name: "Stream",
             dependencies: [
                 .product(name: "Byte", package: "byte"),
+                .product(name: "Cardinal", package: "cardinal"),
                 .product(name: "Either", package: "either"),
                 .product(name: "Iterator", package: "iterator"),
             ],
@@ -35,10 +36,7 @@ let package = Package(
             name: "Stream Test Support",
             dependencies: [
                 .target(name: "Stream"),
-                .product(name: "Byte", package: "byte"),
-                .product(name: "Either", package: "either"),
-                .product(name: "Iterator", package: "iterator"),
-                .product(name: "Lock", package: "lock"),
+                .product(name: "Byte Test Support", package: "byte"),
             ],
             path: "Tests/Support"
         ),

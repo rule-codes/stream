@@ -18,27 +18,27 @@ private func kind(_ failure: Either<Stream.Memory.Failure, Stream.Memory.Failure
     }
 }
 
-@Suite struct `Stream.Memory Tests` {
+@Suite(.timeLimit(.minutes(1))) struct `Stream.Memory Tests` {
 
-    @Test(arguments: [1, 64, 4096]) func `the in-memory pair keeps every law`(capacity: Int) async {
-        let failed = await Stream.Laws.check("memory, \(capacity)", traits: .init(tellsCut: true, stall: capacity + 1, read: { kind($0) }, write: { kind($0) }), milliseconds: 60_000) {
-            let ends = Stream.Memory.pair(capacity: capacity)
+    @Test(arguments: [1, 64, 4096]) func `the in-memory pair keeps every law`(capacity: UInt) async {
+        let broken = await Stream.Laws.check("memory, \(capacity)", traits: .init(tellsCut: true, stall: Int(capacity) + 1, read: { kind($0) }, write: { kind($0) }), milliseconds: 60_000) {
+            let ends = Stream.Memory.pair(capacity: Cardinal(capacity))
             return Stream.Laws.Pair(first: ends.first, second: ends.second)
         }
-        #expect(failed == 0)
+        #expect(broken.isEmpty)
     }
 
     @Test func `the pair without a buffer keeps every law`() async {
-        let failed = await Stream.Laws.check("lockstep", traits: .init(tellsCut: true, stall: 1, read: { kind($0) }, write: { kind($0) }), milliseconds: 60_000) {
+        let broken = await Stream.Laws.check("lockstep", traits: .init(tellsCut: true, stall: 1, read: { kind($0) }, write: { kind($0) }), milliseconds: 60_000) {
             Stream.Lockstep.pair()
         }
-        #expect(failed == 0)
+        #expect(broken.isEmpty)
     }
 
     @Test(arguments: [0, 1]) func `a choice between two streams keeps every law`(side: Int) async {
         typealias Reader = Either<Stream.Memory.Reader, Stream.Lockstep.Reader>
         typealias Writer = Either<Stream.Memory.Writer, Stream.Lockstep.Writer>
-        let failed = await Stream.Laws.check("either, \(side)", traits: .init(tellsCut: true, stall: 65, read: { kind($0) }, write: { kind($0) }), milliseconds: 60_000) {
+        let broken = await Stream.Laws.check("either, \(side)", traits: .init(tellsCut: true, stall: 65, read: { kind($0) }, write: { kind($0) }), milliseconds: 60_000) {
             () -> Stream.Laws.Pair<Reader, Writer> in
             if side == 0 {
                 let ends = Stream.Memory.pair(capacity: 64)
@@ -53,6 +53,6 @@ private func kind(_ failure: Either<Stream.Memory.Failure, Stream.Memory.Failure
                 second: .init(reader: .right(ends.second.reader), writer: .right(ends.second.writer))
             )
         }
-        #expect(failed == 0)
+        #expect(broken.isEmpty)
     }
 }

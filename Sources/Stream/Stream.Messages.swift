@@ -1,4 +1,5 @@
 public import Byte
+public import Cardinal
 public import Iterator
 
 extension Stream {
@@ -20,12 +21,12 @@ extension Stream {
 
         var state = State.open
 
-        public init(_ below: consuming Below, _ decoder: consuming Decoder, limit: Int, piece: Int = 4096) {
-            precondition(limit > 0 && piece > 0, "a message layer needs room")
+        public init(_ below: consuming Below, _ decoder: consuming Decoder, limit: Cardinal, piece: Cardinal = 4096) {
+            precondition(limit > .zero && piece > .zero, "a message layer needs room")
             self.below = below
             self.decoder = decoder
-            self.limit = limit
-            self.piece = piece
+            self.limit = Int(bitPattern: limit)
+            self.piece = Int(bitPattern: piece)
         }
     }
 }
@@ -34,9 +35,7 @@ extension Stream.Messages: Sendable where Below: Sendable & ~Copyable, Decoder: 
 
 extension Stream.Messages where Below: ~Copyable, Decoder: ~Copyable {
 
-    enum State { case open, drained, ended }
-
-    public var buffered: Int { buffer.count - start }
+    public var buffered: Cardinal { Cardinal(UInt(buffer.count - start)) }
 
     public consuming func surrender() -> Stream.Prefixed<Below> {
         Stream.Prefixed(buffer[start...], below)
@@ -54,6 +53,7 @@ extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Dec
                 case .message(let message, let consumed):
                     start += consumed
                     return message
+
                 case .more(let consumed):
                     start += consumed
                     if consumed == 0 { break reading }
@@ -61,9 +61,11 @@ extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Dec
             }
             switch state {
             case .ended: return nil
+
             case .drained:
                 state = .ended
                 do throws(Decoder.Failure) { return try decoder.end(buffer.span.extracting(start...)) } catch { throw .message(error) }
+
             case .open: try await fill()
             }
         }
@@ -72,7 +74,7 @@ extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Dec
     mutating func fill() async throws(Failure) {
         buffer.removeFirst(start)
         start = 0
-        guard buffer.count < limit else { throw .limit(limit) }
+        guard buffer.count < limit else { throw .limit }
         let room = min(piece, limit - buffer.count)
         let scratch = UnsafeMutableBufferPointer<Byte>.allocate(capacity: room)
         defer { unsafe scratch.deallocate() }
