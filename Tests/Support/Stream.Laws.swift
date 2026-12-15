@@ -291,6 +291,7 @@ extension Stream.Laws {
 
     public static func refusal<R, W, E: Swift.Error>(of make: @escaping @Sendable () async throws(E) -> Pair<R, W>, traits t: Traits<R, W>) async -> Violation?
     where R: Stream.Reader & ~Copyable & Sendable, W: Stream.Writer & ~Copyable & Sendable, R.End == Void, W.End == Void {
+        guard t.readerCloseBreaksWriter else { return nil }
         let broken = Violation.Law(law: "A closed reader makes a later write on the other side throw.")
         guard let pair = await open(make) else { return broken("make") }
         var writer = pair.first.writer
@@ -307,8 +308,7 @@ extension Stream.Laws {
         await writer.close()
         await pair.first.reader.close()
         await pair.second.writer.close()
-        if kind != nil { return nil }
-        return t.readerCloseBreaksWriter ? broken("8 MiB accepted after the reader closed") : nil
+        return kind == nil ? broken("8 MiB accepted after the reader closed") : nil
     }
 
     public static func simultaneity<R, W, E: Swift.Error>(of make: @escaping @Sendable () async throws(E) -> Pair<R, W>, traits t: Traits<R, W>) async -> Violation?
