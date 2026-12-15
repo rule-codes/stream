@@ -4,6 +4,8 @@ Use this package when bytes arrive or leave in order, over a socket, a pipe, TLS
 
 Class: atom.
 
+Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence), from €1,000 a year.
+
 ## Install
 
 - `.package(url: "https://github.com/rule-codes/stream", branch: "main")`
@@ -23,20 +25,6 @@ Class: atom.
 - watchOS 27
 - visionOS 27
 
-## Interface
-
-### Stream
-
-- `Stream` (enum)
-- `Stream.Decoded` (enum)
-- `Stream.Decoder` (protocol)
-- `Stream.Duplex` (struct)
-- `Stream.Messages` (struct)
-- `Stream.Messages.Failure` (enum)
-- `Stream.Prefixed` (struct)
-- `Stream.Reader` (protocol)
-- `Stream.Writer` (protocol)
-
 ## Laws
 
 - `Stream.Laws.abandonment(of:traits:)`
@@ -54,6 +42,7 @@ Class: atom.
 - `Stream.Laws.room(of:traits:)`
 - `Stream.Laws.session(of:traits:)`
 - `Stream.Laws.simultaneity(of:traits:)`
+- `Stream.Laws.skipping(of:_:_:)`
 - `Stream.Laws.surrender(of:_:)`
 - `Stream.Laws.truncation(of:_:)`
 - `Stream.Laws.violations(traits:milliseconds:of:)`

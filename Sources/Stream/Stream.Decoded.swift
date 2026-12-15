@@ -6,6 +6,8 @@ extension Stream {
         case message(Message, consumed: Int)
 
         case more(consumed: Int)
+
+        case skipped(consumed: Int)
     }
 }
 

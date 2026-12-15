@@ -47,10 +47,14 @@ extension Stream.Messages where Below: ~Copyable, Decoder: ~Copyable {
 extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Decoder: ~Copyable {
 
     public mutating func next() async throws(Failure) -> sending Decoder.Message? {
+        if case .broken(let failure) = state { throw .message(failure) }
         while true {
             reading: while start < buffer.count {
                 let step: Stream.Decoded<Decoder.Message>
-                do throws(Decoder.Failure) { step = try decoder.decode(buffer.span.extracting(start...)) } catch { throw .message(error) }
+                do throws(Decoder.Failure) { step = try decoder.decode(buffer.span.extracting(start...)) } catch {
+                    state = .broken(error)
+                    throw .message(error)
+                }
                 switch consume step {
                 case .message(let message, let consumed):
                     start += consumed
@@ -61,14 +65,23 @@ extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Dec
                     start += consumed
                     taken += consumed
                     if consumed == 0 { break reading }
+
+                case .skipped(let consumed):
+                    start += consumed
+                    taken = 0
+                    if consumed == 0 { break reading }
                 }
             }
             switch state {
             case .ended: return nil
+            case .broken(let failure): throw .message(failure)
 
             case .drained:
                 state = .ended
-                do throws(Decoder.Failure) { return try decoder.end(buffer.span.extracting(start...)) } catch { throw .message(error) }
+                do throws(Decoder.Failure) { return try decoder.end(buffer.span.extracting(start...)) } catch {
+                    state = .broken(error)
+                    throw .message(error)
+                }
 
             case .open: try await fill()
             }

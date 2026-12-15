@@ -45,6 +45,25 @@ private struct Lines: Stream.Decoder, Sendable {
     }
 }
 
+private struct Commented: Stream.Decoder, Sendable {
+
+    var lines = Lines()
+
+    mutating func decode(_ input: Span<Byte>) throws(Wrong) -> sending Stream.Decoded<[Byte]> {
+        switch try lines.decode(input) {
+        case .message(let line, let consumed):
+            guard line.first != Stream.Laws.bytes(35).first else { return .skipped(consumed: consumed) }
+            guard line.first != Stream.Laws.bytes(33).first else { throw .inside }
+            return .message(line, consumed: consumed)
+
+        case .more(let consumed): return .more(consumed: consumed)
+        case .skipped(let consumed): return .skipped(consumed: consumed)
+        }
+    }
+
+    mutating func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? { try lines.end(rest) }
+}
+
 private let plain: [[Byte]] = [Stream.Laws.pattern(1), [], Stream.Laws.bytes(65).flatMap { [Byte](repeating: $0, count: 300) }, Stream.Laws.bytes(1, 2, 3, 4, 5)]
 
 private func framed(_ message: [Byte]) -> [Byte] { Stream.Laws.bytes(UInt8(message.count >> 8), UInt8(message.count & 255)) + message }
@@ -67,6 +86,31 @@ private func line(_ message: [Byte]) -> [Byte] { message + Stream.Laws.bytes(10)
         #expect(await Stream.Laws.truncation(of: Lines(), messages) == nil)
         #expect(await Stream.Laws.limit(of: Lines(), messages[2]) == nil)
         #expect(await Stream.Laws.surrender(of: Lines(), messages[0]) == nil)
+    }
+
+    @Test func `a decoder that skips input keeps every law`() async {
+        let messages = plain.map { (bytes: line($0), message: $0) }
+        #expect(await Stream.Laws.pieces(of: Commented(), messages) == nil)
+        #expect(await Stream.Laws.limit(of: Commented(), messages[2]) == nil)
+        #expect(await Stream.Laws.skipping(of: Commented(), Stream.Laws.bytes(35, 1, 2, 3, 10), messages[3]) == nil)
+    }
+
+    @Test func `a message that failed stays failed, also when good messages follow`() async throws {
+        let pair = Stream.Memory.pair()
+        let input = line(plain[0]) + line(Stream.Laws.bytes(33)) + line(plain[3])
+        #expect(await Stream.Laws.finish(pair.first.writer, sending: input) == nil)
+        var messages = Stream.Messages(pair.second.reader, Commented(), limit: 64)
+        let first = try await messages.next()
+        #expect(first == plain[0])
+        for _ in 0..<3 {
+            do throws(Stream.Messages<Stream.Memory.Reader, Commented>.Failure) {
+                _ = try await messages.next()
+                Issue.record("a message or an end came after the failure")
+            } catch {
+                let failed = if case .message(.inside) = error { true } else { false }
+                #expect(failed)
+            }
+        }
     }
 
     @Test func `a cut below is a failure, also between two messages`() async throws {

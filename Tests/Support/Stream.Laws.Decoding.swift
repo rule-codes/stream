@@ -24,9 +24,14 @@ extension Stream.Laws {
             while let message = try await source.next() { messages.append(message) }
             return .end(messages)
         } catch {
-            switch error {
-            case .below, .message: return .inside(messages)
-            case .limit: return .limit(messages)
+            do throws(Stream.Messages<Stream.Memory.Reader, D>.Failure) {
+                if let message = try await source.next() { messages.append(message) }
+                return .end(messages)
+            } catch {
+                switch error {
+                case .below, .message: return .inside(messages)
+                case .limit: return .limit(messages)
+                }
             }
         }
     }
@@ -44,7 +49,7 @@ extension Stream.Laws {
 
     public static func truncation<D: Stream.Decoder>(of decoder: D, _ messages: [(bytes: [Byte], message: D.Message)]) async -> Violation?
     where D.Message: Equatable & Copyable {
-        let broken = Violation.Law(law: "An end inside a message throws; only an end after a whole message is clean.")
+        let broken = Violation.Law(law: "An end inside a message throws, and throws again when asked again; only an end after a whole message is clean.")
         let input = messages.flatMap(\.bytes)
         var whole: Set<Int> = [0]
         var total = 0
@@ -71,6 +76,16 @@ extension Stream.Laws {
         guard case .limit = await decode(decoder, message.bytes, piece: 7, limit: count - 1) else {
             return broken("a message one byte over the limit was not refused")
         }
+        return nil
+    }
+
+    public static func skipping<D: Stream.Decoder>(of decoder: D, _ skipped: [Byte], _ message: (bytes: [Byte], message: D.Message)) async -> Violation?
+    where D.Message: Equatable & Copyable {
+        let broken = Violation.Law(law: "Input that gives no message never counts against the limit, however much of it comes.")
+        let limit = max(skipped.count, message.bytes.count)
+        let input = message.bytes + (0..<100).flatMap { _ in skipped } + message.bytes
+        guard case .end(let got) = await decode(decoder, input, piece: 7, limit: limit) else { return broken("no clean end") }
+        guard got == [message.message, message.message] else { return broken("\(got.count) messages in place of 2") }
         return nil
     }
 
