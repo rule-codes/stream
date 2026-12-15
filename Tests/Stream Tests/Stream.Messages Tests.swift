@@ -77,7 +77,7 @@ private func line(_ message: [Byte]) -> [Byte] { message + Stream.Laws.bytes(10)
         var messages = Stream.Messages(pair.second.reader, Framed(), limit: 64)
         let first = try await messages.next()
         #expect(first == plain[0])
-        do {
+        do throws(Stream.Messages<Stream.Memory.Reader, Framed>.Failure) {
             _ = try await messages.next()
             Issue.record("the cut looked like an end")
         } catch {
@@ -97,7 +97,7 @@ private func line(_ message: [Byte]) -> [Byte] { message + Stream.Laws.bytes(10)
             do { _ = try await messages.next() } catch { cancelled = true }
             let later = Stream.Laws.detach(messages) { messages -> [Byte]? in
                 var messages = messages
-                return try? await messages.next()
+                do throws(Stream.Messages<Stream.Memory.Reader, Framed>.Failure) { return try await messages.next() } catch { return nil }
             }
             return (await later.value, cancelled)
         }
