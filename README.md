@@ -39,14 +39,23 @@ Class: atom.
 
 ## Laws
 
-- A read needs free room in its output. It gives at least one byte, or the end, or it throws.
-- The clean end is a value, and it stays: after it, every read gives the end again. It can come with the last bytes.
-- A direction that is cut throws. It never looks like a clean end.
-- A cancelled read throws and loses no byte: the next read gives it. The read returns only when nothing below can still write to its output.
-- A reader takes no more from below than its caller asked for, unless its type says that it buffers.
-- A write returns when every byte is accepted, in order. It can wait for the other side to read. When it throws, cancelled or not, an unknown part was accepted, and the direction is broken.
-- `finish` is the clean end of one direction; the other stays open. A writer that is closed or dropped without `finish` gives up.
-- Taking the fields of a `Stream.Duplex` apart splits the connection. A dropped half gives up, as with `close`.
-- `Stream.Messages` holds at most the number of bytes that its caller states. A message that does not fit throws `limit`.
-- An end inside a message throws; `Stream.Messages` gives `nil` only when the last message was whole. `surrender` gives the unused bytes to the next reader.
-- A decoder sees the bytes it has not consumed, consumes a prefix, and gives at most one message.
+- `Stream.Laws.abandonment(of:traits:)`
+- `Stream.Laws.completion(of:traits:)`
+- `Stream.Laws.concurrency(of:traits:)`
+- `Stream.Laws.cut(of:traits:)`
+- `Stream.Laws.emptiness(of:traits:)`
+- `Stream.Laws.end(of:traits:)`
+- `Stream.Laws.independence(of:traits:)`
+- `Stream.Laws.limit(of:_:)`
+- `Stream.Laws.order(of:traits:)`
+- `Stream.Laws.pieces(of:_:)`
+- `Stream.Laws.reading(of:traits:)`
+- `Stream.Laws.refusal(of:traits:)`
+- `Stream.Laws.room(of:traits:)`
+- `Stream.Laws.session(of:traits:)`
+- `Stream.Laws.simultaneity(of:traits:)`
+- `Stream.Laws.surrender(of:_:)`
+- `Stream.Laws.truncation(of:_:)`
+- `Stream.Laws.violations(traits:milliseconds:of:)`
+- `Stream.Laws.waking(of:traits:)`
+- `Stream.Laws.writing(of:traits:)`

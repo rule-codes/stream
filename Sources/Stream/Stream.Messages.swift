@@ -19,6 +19,8 @@ extension Stream {
 
         var start = 0
 
+        var taken = 0
+
         var state = State.open
 
         public init(_ below: consuming Below, _ decoder: consuming Decoder, limit: Cardinal, piece: Cardinal = 4096) {
@@ -52,10 +54,12 @@ extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Dec
                 switch consume step {
                 case .message(let message, let consumed):
                     start += consumed
+                    taken = 0
                     return message
 
                 case .more(let consumed):
                     start += consumed
+                    taken += consumed
                     if consumed == 0 { break reading }
                 }
             }
@@ -74,8 +78,9 @@ extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Dec
     mutating func fill() async throws(Failure) {
         buffer.removeFirst(start)
         start = 0
-        guard buffer.count < limit else { throw .limit }
-        let room = min(piece, limit - buffer.count)
+        let held = taken + buffer.count
+        guard held < limit else { throw .limit }
+        let room = min(piece, limit - held)
         let scratch = UnsafeMutableBufferPointer<Byte>.allocate(capacity: room)
         defer { unsafe scratch.deallocate() }
         var output = unsafe OutputSpan(buffer: scratch, initializedCount: 0)
