@@ -19,18 +19,21 @@ extension Stream.Laws {
         public var tellsCut: Bool
         public var stall: Int?
         public var readerCloseBreaksWriter: Bool
+        public var volume: Int
         public var read: @Sendable (R.Failure) -> Kind
         public var write: @Sendable (W.Failure) -> Kind
         public init(
             tellsCut: Bool,
             stall: Int?,
             readerCloseBreaksWriter: Bool = true,
+            volume: Int = 1 << 20,
             read: @escaping @Sendable (R.Failure) -> Kind,
             write: @escaping @Sendable (W.Failure) -> Kind
         ) {
             self.tellsCut = tellsCut
             self.stall = stall
             self.readerCloseBreaksWriter = readerCloseBreaksWriter
+            self.volume = volume
             self.read = read
             self.write = write
         }
@@ -317,8 +320,8 @@ extension Stream.Laws {
         guard let pair = await open(make) else { return broken("make") }
         var aReader = pair.first.reader
         var bReader = pair.second.reader
-        let forth = pattern(1 << 20, seed: 31)
-        let back = pattern(1 << 20, seed: 17)
+        let forth = pattern(t.volume, seed: 31)
+        let back = pattern(t.volume, seed: 17)
         let other = detach(pair.second.writer) { (w: consuming W) async -> Bool in await finish(w, sending: back, piece: 16384) == nil }
         let (atB, (atA, okA)) = await alongside(&bReader, chunk: 4096, pair.first.writer) { (w: consuming W) async -> (Got<R.Failure>, Bool) in
             await alongside(&aReader, chunk: 4096, w) { (w: consuming W) async -> Bool in await finish(w, sending: forth, piece: 16384) == nil }
@@ -389,7 +392,7 @@ extension Stream.Laws {
     where R: Stream.Reader & ~Copyable & Sendable, W: Stream.Writer & ~Copyable & Sendable, R.End == Void, W.End == Void {
         let broken = Violation.Law(law: "`concurrently` reads in a child task while its caller writes.")
         guard let pair = await open(make) else { return broken("make") }
-        let sent = pattern(300_000)
+        let sent = pattern(min(300_000, t.volume))
         let other = detach(pair.second) { (d: consuming Stream.Duplex<R, W>) async -> Bool in
             let (got, ok) = await d.concurrently(reading: { await collect(&$0) }, writing: { await finish($0, sending: sent) == nil })
             if case .end(let b) = got { return ok && b == sent }
