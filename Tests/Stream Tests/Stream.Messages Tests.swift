@@ -64,6 +64,27 @@ private struct Commented: Stream.Decoder, Sendable {
     mutating func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? { try lines.end(rest) }
 }
 
+private struct Echoed: Stream.Decoder, Sendable {
+
+    var owed = false
+
+    mutating func decode(_ input: Span<Byte>) throws(Wrong) -> sending Stream.Decoded<[Byte]> {
+        guard !owed else {
+            owed = false
+            return .message([], consumed: 0)
+        }
+        var framed = Framed()
+        let step = try framed.decode(input)
+        if case .message = step { owed = true }
+        return step
+    }
+
+    mutating func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? {
+        var framed = Framed()
+        return try framed.end(rest)
+    }
+}
+
 private struct Hasty: Stream.Decoder, Sendable {
 
     func decode(_ input: Span<Byte>) throws(Wrong) -> sending Stream.Decoded<[Byte]> {
@@ -195,6 +216,20 @@ private func line(_ message: [Byte]) -> [Byte] { message + Stream.Laws.bytes(10)
             let cut = if case .below(.cut) = error { true } else { false }
             #expect(cut)
         }
+    }
+
+    @Test func `a message of zero bytes after another message comes out while the writer stays open`() async throws {
+        let pair = Stream.Memory.pair()
+        var writer = pair.first.writer
+        try await Stream.Laws.send(&writer, framed(plain[3]))
+        var messages = Stream.Messages(pair.second.reader, Echoed(), limit: 64)
+        let first = try await messages.next()
+        #expect(first == plain[3])
+        let second = try await messages.next()
+        #expect(second == [])
+        try await writer.finish()
+        let end = try await messages.next()
+        #expect(end == nil)
     }
 
     @Test func `a cancelled next loses no byte`() async throws {

@@ -21,6 +21,8 @@ extension Stream {
 
         var taken = 0
 
+        var again = false
+
         var state = State.open
 
         public init(_ below: consuming Below, _ decoder: consuming Decoder, limit: Cardinal, piece: Cardinal = 4096) {
@@ -49,7 +51,8 @@ extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Dec
     public mutating func next() async throws(Failure) -> sending Decoder.Message? {
         if case .broken(let failure) = state { throw .message(failure) }
         while true {
-            reading: while start < buffer.count {
+            reading: while start < buffer.count || again {
+                again = false
                 let step: Stream.Decoded<Decoder.Message>
                 do throws(Decoder.Failure) { step = try decoder.decode(buffer.span.extracting(start...)) } catch {
                     state = .broken(error)
@@ -59,6 +62,7 @@ extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Dec
                 case .message(let message, let consumed):
                     start += consumed
                     taken = 0
+                    again = true
                     return message
 
                 case .more(let consumed):
