@@ -64,6 +64,73 @@ private struct Commented: Stream.Decoder, Sendable {
     mutating func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? { try lines.end(rest) }
 }
 
+private struct Hasty: Stream.Decoder, Sendable {
+
+    func decode(_ input: Span<Byte>) throws(Wrong) -> sending Stream.Decoded<[Byte]> {
+        var framed = Framed()
+        let step = try framed.decode(input)
+        guard case .more = step, input.count >= 2 else { return step }
+        var body: [Byte] = []
+        for index in 2..<input.count { body.append(input[index]) }
+        return .message(body, consumed: input.count)
+    }
+
+    func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? {
+        var framed = Framed()
+        return try framed.end(rest)
+    }
+}
+
+private struct Lax: Stream.Decoder, Sendable {
+
+    func decode(_ input: Span<Byte>) throws(Wrong) -> sending Stream.Decoded<[Byte]> {
+        var framed = Framed()
+        return try framed.decode(input)
+    }
+
+    func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? { nil }
+}
+
+private struct Greedy: Stream.Decoder, Sendable {
+
+    func decode(_ input: Span<Byte>) throws(Wrong) -> sending Stream.Decoded<[Byte]> {
+        var framed = Framed()
+        guard case .message(let message, _) = try framed.decode(input) else { return .more(consumed: 0) }
+        return .message(message, consumed: input.count)
+    }
+
+    func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? {
+        var framed = Framed()
+        return try framed.end(rest)
+    }
+}
+
+private struct Hoarding: Stream.Decoder, Sendable {
+
+    var lines = Lines()
+
+    mutating func decode(_ input: Span<Byte>) throws(Wrong) -> sending Stream.Decoded<[Byte]> {
+        let step = try lines.decode(input)
+        guard case .more(let consumed) = step else { return step }
+        return .skipped(consumed: consumed)
+    }
+
+    mutating func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? { try lines.end(rest) }
+}
+
+private struct Counting: Stream.Decoder, Sendable {
+
+    var commented = Commented()
+
+    mutating func decode(_ input: Span<Byte>) throws(Wrong) -> sending Stream.Decoded<[Byte]> {
+        let step = try commented.decode(input)
+        guard case .skipped(let consumed) = step else { return step }
+        return .more(consumed: consumed)
+    }
+
+    mutating func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? { try commented.end(rest) }
+}
+
 private let plain: [[Byte]] = [Stream.Laws.pattern(1), [], Stream.Laws.bytes(65).flatMap { [Byte](repeating: $0, count: 300) }, Stream.Laws.bytes(1, 2, 3, 4, 5)]
 
 private func framed(_ message: [Byte]) -> [Byte] { Stream.Laws.bytes(UInt8(message.count >> 8), UInt8(message.count & 255)) + message }
@@ -152,5 +219,20 @@ private func line(_ message: [Byte]) -> [Byte] { message + Stream.Laws.bytes(10)
         #expect(cancelled)
         #expect(message == Stream.Laws.bytes(1, 2, 3, 4))
         try await writer.finish()
+    }
+
+    @Test func `the laws of a decoder each report a faulty decoder`() async {
+        let framedMessages = plain.map { (bytes: framed($0), message: $0) }
+        let lineMessages = plain.map { (bytes: line($0), message: $0) }
+        let pieces = await Stream.Laws.pieces(of: Hasty(), framedMessages)
+        #expect(pieces?.law == "The same messages come out, however the bytes are cut into reads.")
+        let truncation = await Stream.Laws.truncation(of: Lax(), framedMessages)
+        #expect(truncation?.law == "An end inside a message throws, and throws again when asked again; only an end after a whole message is clean.")
+        let limit = await Stream.Laws.limit(of: Hoarding(), lineMessages[2])
+        #expect(limit?.law == "A message layer holds no more than its caller states, also where the decoder keeps the bytes.")
+        let skipping = await Stream.Laws.skipping(of: Counting(), Stream.Laws.bytes(35, 1, 2, 3, 10), lineMessages[3])
+        #expect(skipping?.law == "Input that gives no message never counts against the limit, however much of it comes.")
+        let surrender = await Stream.Laws.surrender(of: Greedy(), framedMessages[0])
+        #expect(surrender?.law == "`surrender` gives the bytes that the message layer did not use to the next reader, then the rest.")
     }
 }

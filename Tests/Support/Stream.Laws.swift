@@ -39,7 +39,7 @@ extension Stream.Laws {
         }
     }
 
-    static func watch(milliseconds: UInt64, _ law: @escaping @Sendable () async -> Violation?) async -> Violation? {
+    public static func watch(milliseconds: UInt64, _ law: @escaping @Sendable () async -> Violation?) async -> Violation? {
         let broken = Violation.Law(law: "Every operation ends.")
         let gate = Ownership.Slot<CheckedContinuation<Violation?, Never>>()
         @Sendable func finish(_ violation: Violation?) { if let waiting = gate.take() { waiting.resume(returning: violation) } }
@@ -72,7 +72,8 @@ extension Stream.Laws {
         let laws: [Law<R, W, E>] = [
             { await order(of: $0, traits: $1) }, { await emptiness(of: $0, traits: $1) }, { await completion(of: $0, traits: $1) },
             { await end(of: $0, traits: $1) }, { await independence(of: $0, traits: $1) }, { await reading(of: $0, traits: $1) },
-            { await writing(of: $0, traits: $1) }, { await waking(of: $0, traits: $1) }, { await refusal(of: $0, traits: $1) },
+            { await writing(of: $0, traits: $1) }, { await interruption(of: $0, traits: $1) }, { await waking(of: $0, traits: $1) },
+            { await refusal(of: $0, traits: $1) }, { await desertion(of: $0, traits: $1) },
             { await simultaneity(of: $0, traits: $1) }, { await room(of: $0, traits: $1) }, { await cut(of: $0, traits: $1) },
             { await abandonment(of: $0, traits: $1) }, { await concurrency(of: $0, traits: $1) }, { await session(of: $0, traits: $1) },
         ]
@@ -105,6 +106,7 @@ extension Stream.Laws {
         await pair.first.reader.close()
         await pair.second.writer.close()
         await reader.close()
+        if let spoiled = spoiled(result) { return spoiled }
         guard ok else { return broken("write threw") }
         guard case .end(let bytes) = result else { return broken("no clean end") }
         return bytes == sent ? nil : broken("bytes differ")
@@ -131,6 +133,7 @@ extension Stream.Laws {
         await pair.first.reader.close()
         await pair.second.writer.close()
         await reader.close()
+        if let spoiled = spoiled(result) { return spoiled }
         guard ok else { return broken("write threw") }
         switch result {
         case .end(let b) where b == bytes(1): return nil
@@ -153,6 +156,7 @@ extension Stream.Laws {
         await pair.first.reader.close()
         await pair.second.writer.close()
         await reader.close()
+        if let spoiled = spoiled(result) { return spoiled }
         guard ok else { return broken("finish threw") }
         guard case .end(bytes(1, 2, 3)) = result else { return broken("expected [1, 2, 3] then the end") }
         return nil
@@ -171,7 +175,7 @@ extension Stream.Laws {
         }
         guard case .end(bytes(5)) = result else {
             await reader.close()
-            return broken("no end")
+            return spoiled(result) ?? broken("no end")
         }
         var verdict: Violation? = nil
         for _ in 0..<3 {
@@ -208,11 +212,12 @@ extension Stream.Laws {
             await aReader.close()
             await bReader.close()
             await pair.second.writer.close()
-            return broken("B did not see the end")
+            return spoiled(atB) ?? broken("B did not see the end")
         }
         let (atA, okB) = await alongside(&aReader, pair.second.writer) { (w: consuming W) async -> Bool in await finish(w, sending: bytes(9, 9, 9)) == nil }
         await aReader.close()
         await bReader.close()
+        if let spoiled = spoiled(atA) { return spoiled }
         guard okB else { return broken("B's write after A's finish threw") }
         guard case .end(bytes(9, 9, 9)) = atA else { return broken("A did not read B's bytes after its own finish") }
         return nil
@@ -246,13 +251,46 @@ extension Stream.Laws {
         await reader.close()
         await pair.first.reader.close()
         await pair.second.writer.close()
+        if let spoiled = spoiled(result) { return spoiled }
         guard kind == .cancelled else { return broken(kind == nil ? "the read returned, it was not cancelled" : "the cancelled read threw another kind") }
         return result.bytes == bytes(7, 8, 9) ? nil : broken("bytes lost: got \(result.bytes)")
     }
 
     public static func writing<R, W, E: Swift.Error>(of make: @escaping @Sendable () async throws(E) -> Pair<R, W>, traits t: Traits<R, W>) async -> Violation?
     where R: Stream.Reader & ~Copyable & Sendable, W: Stream.Writer & ~Copyable & Sendable, R.End == Void, W.End == Void {
-        let broken = Violation.Law(law: "A write waits when the other side does not read, and a cancelled write throws.")
+        let broken = Violation.Law(law: "A write waits when the other side does not read, and goes on when it reads.")
+        guard let stall = t.stall else { return nil }
+        guard let pair = await open(make) else { return broken("make") }
+        var reader = pair.second.reader
+        let big = pattern(stall)
+        let written = Ownership.Slot<Bool>()
+        let waiting = detach(pair.first.writer) { (writer: consuming W) async -> Bool in
+            var writer = writer
+            do throws(W.Failure) { try await send(&writer, big, piece: big.count) } catch {
+                await writer.close()
+                return false
+            }
+            written.store(__unchecked: true)
+            do throws(W.Failure) { try await writer.finish() } catch { return false }
+            return true
+        }
+        await pause(milliseconds: 50)
+        let waited = written.take() == nil
+        let result = await collect(&reader, chunk: 65536)
+        let ok = await waiting.value
+        await reader.close()
+        await pair.first.reader.close()
+        await pair.second.writer.close()
+        if let spoiled = spoiled(result) { return spoiled }
+        guard waited else { return broken("the write did not wait (stall too small?)") }
+        guard ok else { return broken("the write threw") }
+        guard case .end(let b) = result, b == big else { return broken("bytes lost or no clean end") }
+        return nil
+    }
+
+    public static func interruption<R, W, E: Swift.Error>(of make: @escaping @Sendable () async throws(E) -> Pair<R, W>, traits t: Traits<R, W>) async -> Violation?
+    where R: Stream.Reader & ~Copyable & Sendable, W: Stream.Writer & ~Copyable & Sendable, R.End == Void, W.End == Void {
+        let broken = Violation.Law(law: "A cancelled write throws `.cancelled`, and what arrived is a prefix of its bytes; after it, the writer can only be closed.")
         guard let stall = t.stall else { return nil }
         guard let pair = await open(make) else { return broken("make") }
         var reader = pair.second.reader
@@ -271,9 +309,15 @@ extension Stream.Laws {
         await reader.close()
         await pair.first.reader.close()
         await pair.second.writer.close()
-        guard kind == .cancelled else { return broken(kind == nil ? "the write did not wait (stall too small?)" : "the write threw, not as a cancellation") }
-        if case .emptyRead = result { return broken("a read gave no byte and no end") }
-        return nil
+        if let spoiled = spoiled(result) { return spoiled }
+        guard kind == .cancelled else { return broken(kind == nil ? "the write did not wait (stall too small?)" : "the write threw \(kind.map { "\($0)" } ?? ""), not `.cancelled`") }
+        guard big.starts(with: result.bytes) else { return broken("\(result.bytes.count) bytes arrived that are not a prefix of the write") }
+        switch result {
+        case .failure(_, let f) where t.read(f) == .cut: return t.tellsCut ? nil : broken("the close read as a cut, from a stream that does not tell one")
+        case .end: return t.tellsCut ? broken("the close read as a clean end") : nil
+        case .emptyRead: return broken("a read gave no byte and no end")
+        case .failure(_, let f), .spoiled(_, let f): return broken("the close read as a failure of kind \(t.read(f))")
+        }
     }
 
     public static func waking<R, W, E: Swift.Error>(of make: @escaping @Sendable () async throws(E) -> Pair<R, W>, traits t: Traits<R, W>) async -> Violation?
@@ -288,8 +332,17 @@ extension Stream.Laws {
         }
         await reader.close()
         await pair.second.writer.close()
-        if case .emptyRead = result { return broken("a read gave no byte and no end") }
-        return nil
+        return spoiled(result) ?? given(up: result, traits: t, broken)
+    }
+
+    static func given<R, W, F>(up result: Got<F>, traits t: Traits<R, W>, _ broken: Violation.Law) -> Violation?
+    where R: Stream.Reader & ~Copyable, W: Stream.Writer & ~Copyable, F == R.Failure {
+        switch result {
+        case .failure(_, let f) where t.read(f) == .cut: t.tellsCut ? nil : broken("a cut, from a stream that does not tell one")
+        case .end: t.tellsCut ? broken("a clean end, not a cut") : nil
+        case .emptyRead: broken("a read gave no byte and no end")
+        case .failure(_, let f), .spoiled(_, let f): broken("a failure of kind \(t.read(f))")
+        }
     }
 
     public static func refusal<R, W, E: Swift.Error>(of make: @escaping @Sendable () async throws(E) -> Pair<R, W>, traits t: Traits<R, W>) async -> Violation?
@@ -311,7 +364,31 @@ extension Stream.Laws {
         await writer.close()
         await pair.first.reader.close()
         await pair.second.writer.close()
-        return kind == nil ? broken("8 MiB accepted after the reader closed") : nil
+        guard let kind else { return broken("8 MiB accepted after the reader closed") }
+        return kind == .closed ? nil : broken("the write threw a failure of kind \(kind), not `.closed`")
+    }
+
+    public static func desertion<R, W, E: Swift.Error>(of make: @escaping @Sendable () async throws(E) -> Pair<R, W>, traits t: Traits<R, W>) async -> Violation?
+    where R: Stream.Reader & ~Copyable & Sendable, W: Stream.Writer & ~Copyable & Sendable, R.End == Void, W.End == Void {
+        guard t.readerCloseBreaksWriter, let stall = t.stall else { return nil }
+        let broken = Violation.Law(law: "A write that waits throws `.closed` when the other side is dropped.")
+        guard let pair = await open(make) else { return broken("make") }
+        let big = pattern(stall)
+        let waiting = detach(pair.first.writer) { (writer: consuming W) async -> Kind? in
+            var writer = writer
+            var kind: Kind? = nil
+            do throws(W.Failure) { try await send(&writer, big, piece: big.count) } catch { kind = t.write(error) }
+            await writer.close()
+            return kind
+        }
+        await pause(milliseconds: 50)
+        let dropped = pair.second.reader
+        _ = consume dropped
+        let kind = await waiting.value
+        await pair.first.reader.close()
+        await pair.second.writer.close()
+        guard let kind else { return broken("the write ended without a throw") }
+        return kind == .closed ? nil : broken("the write threw a failure of kind \(kind), not `.closed`")
     }
 
     public static func simultaneity<R, W, E: Swift.Error>(of make: @escaping @Sendable () async throws(E) -> Pair<R, W>, traits t: Traits<R, W>) async -> Violation?
@@ -329,6 +406,7 @@ extension Stream.Laws {
         let okB = await other.value
         await aReader.close()
         await bReader.close()
+        if let spoiled = spoiled(atA) ?? spoiled(atB) { return spoiled }
         guard okA, okB else { return broken("a write threw") }
         guard case .end(let b) = atB, case .end(let a) = atA else { return broken("no clean end") }
         return b == forth && a == back ? nil : broken("bytes differ")
@@ -344,6 +422,7 @@ extension Stream.Laws {
         await pair.first.reader.close()
         await pair.second.writer.close()
         await reader.close()
+        if let spoiled = spoiled(result) { return spoiled }
         guard ok else { return broken("write threw") }
         guard case .end(let b) = result, b == sent else { return broken("wrong bytes or no end") }
         return nil
@@ -366,6 +445,7 @@ extension Stream.Laws {
         await pair.first.reader.close()
         await pair.second.writer.close()
         await reader.close()
+        if let spoiled = spoiled(result) { return spoiled }
         switch result {
         case .failure(bytes(1, 2), let f) where t.read(f) == .cut: return t.tellsCut ? nil : broken("declared as not telling, but it does")
         case .end(bytes(1, 2)): return t.tellsCut ? broken("close without finish read as a clean end") : nil
@@ -384,8 +464,9 @@ extension Stream.Laws {
             _ = consume d
             return true
         }
-        if case .emptyRead = result { return broken("a read gave no byte and no end") }
-        return nil
+        await reader.close()
+        await pair.second.writer.close()
+        return spoiled(result) ?? given(up: result, traits: t, broken)
     }
 
     public static func concurrency<R, W, E: Swift.Error>(of make: @escaping @Sendable () async throws(E) -> Pair<R, W>, traits t: Traits<R, W>) async -> Violation?
@@ -399,6 +480,7 @@ extension Stream.Laws {
             return false
         }
         let (got, ok) = await pair.first.concurrently(reading: { await collect(&$0) }, writing: { await finish($0, sending: sent) == nil })
+        if let spoiled = spoiled(got) { return spoiled }
         guard await other.value, ok, case .end(let b) = got, b == sent else { return broken("bytes differ or a throw") }
         return nil
     }

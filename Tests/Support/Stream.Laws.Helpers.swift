@@ -15,9 +15,10 @@ extension Stream.Laws {
         case end([Byte])
         case failure([Byte], Failure)
         case emptyRead([Byte])
+        case spoiled([Byte], Failure)
         public var bytes: [Byte] {
             switch self {
-            case .end(let b), .failure(let b, _), .emptyRead(let b): b
+            case .end(let b), .failure(let b, _), .emptyRead(let b), .spoiled(let b, _): b
             }
         }
     }
@@ -32,7 +33,7 @@ extension Stream.Laws {
             do throws(R.Failure) { end = try await reader.read(into: &output) } catch {
                 let count = unsafe output.finalize(for: buffer)
                 unsafe all.append(contentsOf: UnsafeBufferPointer(rebasing: buffer[..<count]))
-                return .failure(all, error)
+                return count == 0 ? .failure(all, error) : .spoiled(all, error)
             }
             let count = unsafe output.finalize(for: buffer)
             unsafe all.append(contentsOf: UnsafeBufferPointer(rebasing: buffer[..<count]))
@@ -109,6 +110,13 @@ extension Stream.Laws {
         }
         do throws(W.Failure) { try await writer.finish() } catch { return error }
         return nil
+    }
+
+    static let spoiling = Violation.Law(law: "A read that throws has written no byte into its output.")
+
+    static func spoiled<Failure>(_ got: Got<Failure>) -> Violation? {
+        guard case .spoiled(let bytes, _) = got else { return nil }
+        return spoiling("a read threw after it wrote; \(bytes.count) bytes in all")
     }
 
     public static func bytes(_ values: UInt8...) -> [Byte] { values.map { Byte(bitPattern: $0) } }

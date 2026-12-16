@@ -73,8 +73,6 @@ extension Stream.Lockstep {
         }
         func abandon() {
             abandoned = true
-            pending = []
-            taken = 0
             wakeWriter()
         }
     }

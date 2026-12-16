@@ -70,9 +70,8 @@ extension Stream.Memory {
                 case .wait:
                     await withTaskCancellationHandler {
                         await withCheckedContinuation { c in
-                            let cancelled = Task.isCancelled
                             let now = state.withLock { s in
-                                if cancelled || !s.bytes.isEmpty || s.close != nil { return true }
+                                if Task.isCancelled || !s.bytes.isEmpty || s.close != nil { return true }
                                 s.reader = c
                                 return false
                             }
@@ -93,9 +92,8 @@ extension Stream.Memory {
                 if room == 0 {
                     await withTaskCancellationHandler {
                         await withCheckedContinuation { c in
-                            let cancelled = Task.isCancelled
                             let now = state.withLock { s in
-                                if cancelled || s.abandoned || s.bytes.count < capacity { return true }
+                                if Task.isCancelled || s.abandoned || s.bytes.count < capacity { return true }
                                 s.writer = c
                                 return false
                             }
