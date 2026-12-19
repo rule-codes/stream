@@ -21,7 +21,7 @@ private func kind(_ failure: Either<Stream.Memory.Failure, Stream.Memory.Failure
 @Suite(.timeLimit(.minutes(1))) struct `Stream.Memory Tests` {
 
     @Test(arguments: [1, 64, 4096]) func `the in-memory pair keeps every law`(capacity: UInt) async {
-        let broken = await Stream.Laws.violations(traits: .init(tellsCut: true, stall: Int(capacity) + 1, read: { kind($0) }, write: { kind($0) }), milliseconds: 30_000) {
+        let broken = await Stream.Laws.violations(traits: .init(tellsCut: true, stall: Cardinal(capacity + 1), read: { kind($0) }, write: { kind($0) }), milliseconds: 30_000) {
             let ends = Stream.Memory.pair(capacity: Cardinal(capacity))
             return Stream.Laws.Pair(first: ends.first, second: ends.second)
         }

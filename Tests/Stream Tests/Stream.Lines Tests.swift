@@ -10,8 +10,8 @@ private typealias Quoted = Stream.Lines<[Byte], Wrong>
 
 private let quoted = Quoted { line throws(Wrong) in
     let quote = Stream.Laws.bytes(34).first
-    guard line.count > 1, line[0] == quote, line[line.count - 1] == quote else { throw .open }
-    return (1..<line.count - 1).map { line[$0] }
+    guard line.count > 1, line[0] == quote, let end = line.indices.last, line[end] == quote else { throw .open }
+    return (1..<end).map { line[$0] }
 }
 
 private func text(_ text: StaticString) -> [Byte] {

@@ -17,16 +17,16 @@ extension Stream.Laws {
 
     public struct Traits<R: Stream.Reader & ~Copyable, W: Stream.Writer & ~Copyable>: Sendable {
         public var tellsCut: Bool
-        public var stall: Int?
+        public var stall: Cardinal?
         public var readerCloseBreaksWriter: Bool
-        public var volume: Int
+        public var volume: Cardinal
         public var read: @Sendable (R.Failure) -> Kind
         public var write: @Sendable (W.Failure) -> Kind
         public init(
             tellsCut: Bool,
-            stall: Int?,
+            stall: Cardinal?,
             readerCloseBreaksWriter: Bool = true,
-            volume: Int = 1 << 20,
+            volume: Cardinal = 1_048_576,
             read: @escaping @Sendable (R.Failure) -> Kind,
             write: @escaping @Sendable (W.Failure) -> Kind
         ) {
@@ -266,7 +266,7 @@ extension Stream.Laws {
         let written = Ownership.Slot<Bool>()
         let waiting = detach(pair.first.writer) { (writer: consuming W) async -> Bool in
             var writer = writer
-            do throws(W.Failure) { try await send(&writer, big, piece: big.count) } catch {
+            do throws(W.Failure) { try await send(&writer, big, piece: Cardinal(UInt(big.count))) } catch {
                 await writer.close()
                 return false
             }
@@ -298,7 +298,7 @@ extension Stream.Laws {
         let waiting = detach(pair.first.writer) { (writer: consuming W) async -> Kind? in
             var writer = writer
             var kind: Kind? = nil
-            do throws(W.Failure) { try await send(&writer, big, piece: big.count) } catch { kind = t.write(error) }
+            do throws(W.Failure) { try await send(&writer, big, piece: Cardinal(UInt(big.count))) } catch { kind = t.write(error) }
             await writer.close()
             return kind
         }
@@ -377,7 +377,7 @@ extension Stream.Laws {
         let waiting = detach(pair.first.writer) { (writer: consuming W) async -> Kind? in
             var writer = writer
             var kind: Kind? = nil
-            do throws(W.Failure) { try await send(&writer, big, piece: big.count) } catch { kind = t.write(error) }
+            do throws(W.Failure) { try await send(&writer, big, piece: Cardinal(UInt(big.count))) } catch { kind = t.write(error) }
             await writer.close()
             return kind
         }
@@ -490,10 +490,13 @@ extension Stream.Laws {
         let broken = Violation.Law(law: "`session` cancels the waiting read when its body ends.")
         guard let pair = await open(make) else { return broken("make") }
         let second = pair.second
-        let result = await pair.first.session(reading: { _ = await collect(&$0) }) { (w: consuming W) async -> Int in
-            await w.close()
-            return 7
-        }
+        let result = await pair.first.session(
+            reading: { (r: inout R) async in _ = await collect(&r) },
+            writing: { (w: consuming W) async -> Int in
+                await w.close()
+                return 7
+            }
+        )
         await second.close()
         return result == 7 ? nil : broken("wrong result")
     }

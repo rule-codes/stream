@@ -23,11 +23,11 @@ extension Stream.Laws {
         }
     }
 
-    public static func collect<R: Stream.Reader & ~Copyable>(_ reader: inout R, chunk: Int = 1000, limit: Int = .max) async -> Got<R.Failure> {
+    public static func collect<R: Stream.Reader & ~Copyable>(_ reader: inout R, chunk: Cardinal = 1000, limit: Cardinal = .max) async -> Got<R.Failure> {
         var all: [Byte] = []
-        let buffer = UnsafeMutableBufferPointer<Byte>.allocate(capacity: chunk)
+        let buffer = UnsafeMutableBufferPointer<Byte>.allocate(capacity: Int(bitPattern: chunk))
         defer { unsafe buffer.deallocate() }
-        while all.count < limit {
+        while Cardinal(UInt(bitPattern: all.count)) < limit {
             var output = unsafe OutputSpan(buffer: buffer, initializedCount: 0)
             let end: R.End?
             do throws(R.Failure) { end = try await reader.read(into: &output) } catch {
@@ -43,8 +43,8 @@ extension Stream.Laws {
         return .end(all)
     }
 
-    public static func read<R: Stream.Reader & ~Copyable>(once reader: inout R, maximum: Int) async throws(R.Failure) -> (bytes: [Byte], ended: Bool) {
-        let buffer = UnsafeMutableBufferPointer<Byte>.allocate(capacity: maximum)
+    public static func read<R: Stream.Reader & ~Copyable>(once reader: inout R, maximum: Cardinal) async throws(R.Failure) -> (bytes: [Byte], ended: Bool) {
+        let buffer = UnsafeMutableBufferPointer<Byte>.allocate(capacity: Int(bitPattern: maximum))
         defer { unsafe buffer.deallocate() }
         var output = unsafe OutputSpan(buffer: buffer, initializedCount: 0)
         let end: R.End?
@@ -56,32 +56,31 @@ extension Stream.Laws {
         return (unsafe Array(buffer[..<count]), end != nil)
     }
 
-    public static func send<W: Stream.Writer & ~Copyable>(_ writer: inout W, _ bytes: [Byte], piece: Int = 65536) async throws(W.Failure) {
+    public static func send<W: Stream.Writer & ~Copyable>(_ writer: inout W, _ bytes: [Byte], piece: Cardinal = 65536) async throws(W.Failure) {
         var offset = 0
         while offset < bytes.count {
-            let end = min(bytes.count, offset + piece)
+            let end = min(bytes.count, offset + Int(bitPattern: piece))
             try await writer.write(bytes[offset..<end].span)
             offset = end
         }
     }
 
-    public static func pattern(_ count: Int, seed: Int = 31) -> [Byte] {
-        (0..<count).map { (index: Int) -> Byte in
-            let mixed: Int = (index &* seed &+ index) >> 8
+    public static func pattern(_ count: Cardinal, seed: UInt = 31) -> [Byte] {
+        let factor = Int(bitPattern: seed)
+        return (0..<Int(bitPattern: count)).map { (index: Int) -> Byte in
+            let mixed: Int = (index &* factor &+ index) >> 8
             return Byte(bitPattern: UInt8(truncatingIfNeeded: mixed &+ index))
         }
     }
 
-    #if hasFeature(Embedded) || arch(wasm32)
-        public static func pause(milliseconds: UInt64) async { for _ in 0..<milliseconds * 20 { await Task.yield() } }
-    #else
-        public static func pause(milliseconds: UInt64) async { try? await Task.sleep(nanoseconds: milliseconds * 1_000_000) }
-    #endif
+    public static func pause(milliseconds: UInt64) async {
+        do { try await Task.sleep(nanoseconds: milliseconds * 1_000_000) } catch {}
+    }
 
     public static func alongside<R: Stream.Reader & ~Copyable & Sendable, W: ~Copyable, T>(
         _ reader: inout R,
-        chunk: Int = 1000,
-        limit: Int = .max,
+        chunk: Cardinal = 1000,
+        limit: Cardinal = .max,
         _ writer: consuming W,
         _ body: (consuming W) async -> T
     ) async -> (Got<R.Failure>, T) {
@@ -102,7 +101,7 @@ extension Stream.Laws {
         return (got, t)
     }
 
-    public static func finish<W: Stream.Writer & ~Copyable>(_ writer: consuming W, sending bytes: [Byte], piece: Int = 65536) async -> W.Failure? where W.End == Void {
+    public static func finish<W: Stream.Writer & ~Copyable>(_ writer: consuming W, sending bytes: [Byte], piece: Cardinal = 65536) async -> W.Failure? where W.End == Void {
         var writer = writer
         do throws(W.Failure) { try await send(&writer, bytes, piece: piece) } catch {
             await writer.close()
