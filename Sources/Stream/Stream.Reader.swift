@@ -1,19 +1,16 @@
 public import Byte
+internal import _Concurrency
 
-#if !hasFeature(Embedded)
+extension Stream {
 
-    extension Stream {
+    public protocol Reader: ~Copyable, ~Escapable {
 
-        public protocol Reader: ~Copyable, ~Escapable {
+        associatedtype Failure: Swift::Error
 
-            associatedtype Failure: Swift::Error
+        associatedtype End = Void
 
-            associatedtype End = Void
+        mutating func read(into output: inout OutputSpan<Byte>) async throws(Failure) -> End?
 
-            mutating func read(into output: inout OutputSpan<Byte>) async throws(Failure) -> End?
-
-            consuming func close() async
-        }
+        consuming func close() async
     }
-
-#endif
+}

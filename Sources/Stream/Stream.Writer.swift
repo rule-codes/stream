@@ -1,29 +1,26 @@
 public import Byte
+internal import _Concurrency
 
-#if !hasFeature(Embedded)
+extension Stream {
 
-    extension Stream {
+    public protocol Writer: ~Copyable, ~Escapable {
 
-        public protocol Writer: ~Copyable, ~Escapable {
+        associatedtype Failure: Swift::Error
 
-            associatedtype Failure: Swift::Error
+        associatedtype End = Void
 
-            associatedtype End = Void
+        mutating func write(_ bytes: Span<Byte>) async throws(Failure)
 
-            mutating func write(_ bytes: Span<Byte>) async throws(Failure)
+        consuming func finish(_ bytes: Span<Byte>, _ end: End) async throws(Failure)
 
-            consuming func finish(_ bytes: Span<Byte>, _ end: End) async throws(Failure)
-
-            consuming func close() async
-        }
+        consuming func close() async
     }
+}
 
-    extension Stream.Writer where Self: ~Copyable & ~Escapable, End == Void {
+extension Stream.Writer where Self: ~Copyable & ~Escapable, End == Void {
 
-        @inlinable
-        public consuming func finish() async throws(Failure) {
-            try await finish(Span(), ())
-        }
+    @inlinable
+    public consuming func finish() async throws(Failure) {
+        try await finish(Span(), ())
     }
-
-#endif
+}
