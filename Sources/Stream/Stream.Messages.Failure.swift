@@ -1,11 +1,15 @@
-extension Stream.Messages where Below: ~Copyable, Decoder: ~Copyable {
+#if !hasFeature(Embedded)
 
-    public enum Failure: Swift::Error {
+    extension Stream.Messages where Below: ~Copyable, Decoder: ~Copyable {
 
-        case below(Below.Failure)
+        public enum Failure: Swift::Error {
 
-        case message(Decoder.Failure)
+            case below(Below.Failure)
 
-        case limit
+            case message(Decoder.Failure)
+
+            case limit
+        }
     }
-}
+
+#endif

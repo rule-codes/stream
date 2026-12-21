@@ -1,51 +1,58 @@
-extension Stream {
+#if !hasFeature(Embedded)
 
-    @frozen
-    public struct Duplex<Reader: Stream.Reader & ~Copyable, Writer: Stream.Writer & ~Copyable>: ~Copyable {
+    extension Stream {
 
-        public var reader: Reader
+        @frozen
+        public struct Duplex<Reader: Stream.Reader & ~Copyable, Writer: Stream.Writer & ~Copyable>:
+            ~Copyable
+        {
 
-        public var writer: Writer
+            public var reader: Reader
 
-        @inlinable
-        public init(reader: consuming Reader, writer: consuming Writer) {
-            self.reader = reader
-            self.writer = writer
+            public var writer: Writer
+
+            @inlinable
+            public init(reader: consuming Reader, writer: consuming Writer) {
+                self.reader = reader
+                self.writer = writer
+            }
         }
     }
-}
 
-extension Stream.Duplex: Sendable where Reader: Sendable & ~Copyable, Writer: Sendable & ~Copyable {}
+    extension Stream.Duplex: Sendable
+    where Reader: Sendable & ~Copyable, Writer: Sendable & ~Copyable {}
 
-extension Stream.Duplex where Reader: Sendable & ~Copyable, Writer: ~Copyable {
+    extension Stream.Duplex where Reader: Sendable & ~Copyable, Writer: ~Copyable {
 
-    @inlinable
-    public consuming func concurrently<Read: Sendable, Written>(
-        reading: @Sendable (inout Reader) async -> Read,
-        writing: (consuming Writer) async -> Written
-    ) async -> (Read, Written) {
-        var reader = self.reader
-        async let read = reading(&reader)
-        let written = await writing(self.writer)
-        return (await read, written)
+        @inlinable
+        public consuming func concurrently<Read: Sendable, Written>(
+            reading: @Sendable (inout Reader) async -> Read,
+            writing: (consuming Writer) async -> Written
+        ) async -> (Read, Written) {
+            var reader = self.reader
+            async let read = reading(&reader)
+            let written = await writing(self.writer)
+            return (await read, written)
+        }
+
+        @inlinable
+        public consuming func session<Result>(
+            reading: @Sendable (inout Reader) async -> Void,
+            writing body: (consuming Writer) async -> Result
+        ) async -> Result {
+            var reader = self.reader
+            async let _ = reading(&reader)
+            return await body(self.writer)
+        }
     }
 
-    @inlinable
-    public consuming func session<Result>(
-        reading: @Sendable (inout Reader) async -> Void,
-        writing body: (consuming Writer) async -> Result
-    ) async -> Result {
-        var reader = self.reader
-        async let _ = reading(&reader)
-        return await body(self.writer)
-    }
-}
+    extension Stream.Duplex where Reader: ~Copyable, Writer: ~Copyable {
 
-extension Stream.Duplex where Reader: ~Copyable, Writer: ~Copyable {
-
-    @inlinable
-    public consuming func close() async {
-        await writer.close()
-        await reader.close()
+        @inlinable
+        public consuming func close() async {
+            await writer.close()
+            await reader.close()
+        }
     }
-}
+
+#endif

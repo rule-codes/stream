@@ -1,25 +1,29 @@
 public import Byte
 
-extension Stream {
+#if !hasFeature(Embedded)
 
-    public protocol Writer: ~Copyable, ~Escapable {
+    extension Stream {
 
-        associatedtype Failure: Swift::Error
+        public protocol Writer: ~Copyable, ~Escapable {
 
-        associatedtype End = Void
+            associatedtype Failure: Swift::Error
 
-        mutating func write(_ bytes: Span<Byte>) async throws(Failure)
+            associatedtype End = Void
 
-        consuming func finish(_ bytes: Span<Byte>, _ end: End) async throws(Failure)
+            mutating func write(_ bytes: Span<Byte>) async throws(Failure)
 
-        consuming func close() async
+            consuming func finish(_ bytes: Span<Byte>, _ end: End) async throws(Failure)
+
+            consuming func close() async
+        }
     }
-}
 
-extension Stream.Writer where Self: ~Copyable & ~Escapable, End == Void {
+    extension Stream.Writer where Self: ~Copyable & ~Escapable, End == Void {
 
-    @inlinable
-    public consuming func finish() async throws(Failure) {
-        try await finish(Span(), ())
+        @inlinable
+        public consuming func finish() async throws(Failure) {
+            try await finish(Span(), ())
+        }
     }
-}
+
+#endif

@@ -1,15 +1,19 @@
 public import Byte
 
-extension Stream {
+#if !hasFeature(Embedded)
 
-    public protocol Reader: ~Copyable, ~Escapable {
+    extension Stream {
 
-        associatedtype Failure: Swift::Error
+        public protocol Reader: ~Copyable, ~Escapable {
 
-        associatedtype End = Void
+            associatedtype Failure: Swift::Error
 
-        mutating func read(into output: inout OutputSpan<Byte>) async throws(Failure) -> End?
+            associatedtype End = Void
 
-        consuming func close() async
+            mutating func read(into output: inout OutputSpan<Byte>) async throws(Failure) -> End?
+
+            consuming func close() async
+        }
     }
-}
+
+#endif

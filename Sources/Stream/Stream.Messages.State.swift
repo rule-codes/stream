@@ -1,11 +1,15 @@
 import Byte
 import Iterator
 
-extension Stream.Messages where Below: ~Copyable, Decoder: ~Copyable {
+#if !hasFeature(Embedded)
 
-    enum State {
-        case open, drained, ended
+    extension Stream.Messages where Below: ~Copyable, Decoder: ~Copyable {
 
-        case broken(Decoder.Failure)
+        enum State {
+            case open, drained, ended
+
+            case broken(Decoder.Failure)
+        }
     }
-}
+
+#endif
