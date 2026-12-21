@@ -14,6 +14,7 @@ extension Stream.Memory {
             var reader: CheckedContinuation<Void, Never>? = nil, writer: CheckedContinuation<Void, Never>? = nil
         }
         let capacity: Int
+        // SAFETY: a Mutex, not an actor: these fields change together in one step with no await inside; no atomic holds them.
         let state = Mutex(State())
         init(capacity: Int) { self.capacity = capacity }
 

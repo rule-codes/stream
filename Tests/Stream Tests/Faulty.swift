@@ -13,8 +13,8 @@ enum Faulty {
     typealias Failure = Stream.Memory.Failure
 
     final class Side: Sendable {
-        let reading = Mutex(false)
-        let finished = Mutex(false)
+        let reading = Atomic<Bool>(false)
+        let finished = Atomic<Bool>(false)
     }
 
     struct Reader: ~Copyable, Sendable, Stream.Reader {
@@ -29,12 +29,12 @@ enum Faulty {
             switch fault {
             case .emptyRead where first: return nil
             case .forgetsEnd where ended: throw .closed
-            case .finishEndsBoth where side.finished.withLock { $0 }: return ()
+            case .finishEndsBoth where side.finished.load(ordering: .sequentiallyConsistent): return ()
             case .needsRoom where output.freeCapacity < 2: throw .closed
             default: break
             }
-            side.reading.withLock { $0 = true }
-            defer { side.reading.withLock { $0 = false } }
+            side.reading.store(true, ordering: .sequentiallyConsistent)
+            defer { side.reading.store(false, ordering: .sequentiallyConsistent) }
             do throws(Failure) {
                 let end: Void? = try await base.read(into: &output)
                 if end != nil { ended = true }
@@ -60,10 +60,10 @@ enum Faulty {
         let side: Side
 
         mutating func write(_ bytes: Span<Byte>) async throws(Failure) {
-            if fault == .halfDuplex, side.reading.withLock({ $0 }) { throw .closed }
+            if fault == .halfDuplex, side.reading.load(ordering: .sequentiallyConsistent) { throw .closed }
             if fault == .waitsForReader {
                 let deadline = ContinuousClock.now.advanced(by: .milliseconds(2000))
-                while side.reading.withLock({ $0 }), ContinuousClock.now < deadline, !Task.isCancelled { await Stream.Laws.pause(milliseconds: 1) }
+                while side.reading.load(ordering: .sequentiallyConsistent), ContinuousClock.now < deadline, !Task.isCancelled { await Stream.Laws.pause(milliseconds: 1) }
             }
             do throws(Failure) {
                 guard fault == .reversed else { return try await base.write(bytes) }
@@ -74,7 +74,7 @@ enum Faulty {
         }
 
         consuming func finish(_ bytes: Span<Byte>, _ end: Void) async throws(Failure) {
-            if fault == .finishEndsBoth { side.finished.withLock { $0 = true } }
+            if fault == .finishEndsBoth { side.finished.store(true, ordering: .sequentiallyConsistent) }
             try await base.finish(fault == .finishDrops ? Span() : bytes, end)
         }
 
