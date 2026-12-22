@@ -27,7 +27,7 @@ extension Stream {
         var state = State.open
 
         public init(_ below: consuming Below, _ decoder: consuming Decoder, limit: Cardinal, piece: Cardinal = 4096) {
-            precondition(limit > .zero && piece > .zero, "a message layer needs room")
+            precondition(limit > .zero && piece > .zero)
             self.below = below
             self.decoder = decoder
             self.limit = Int(bitPattern: limit)

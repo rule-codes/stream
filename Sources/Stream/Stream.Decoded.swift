@@ -14,3 +14,7 @@ extension Stream {
 extension Stream.Decoded: Copyable where Message: Copyable {}
 
 extension Stream.Decoded: Sendable where Message: Sendable & ~Copyable {}
+
+extension Stream.Decoded: Swift.Equatable where Message: Swift.Equatable {}
+
+extension Stream.Decoded: Swift.Hashable where Message: Swift.Hashable {}

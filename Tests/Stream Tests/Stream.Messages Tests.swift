@@ -232,6 +232,32 @@ private func line(_ message: [Byte]) -> [Byte] { message + Stream.Laws.bytes(10)
         #expect(end == nil)
     }
 
+    @Test func `buffered counts the bytes that no message used yet`() async throws {
+        let pair = Stream.Memory.pair()
+        var writer = pair.first.writer
+        try await Stream.Laws.send(&writer, framed(plain[3]) + Stream.Laws.bytes(0, 9, 1))
+        var messages = Stream.Messages(pair.second.reader, Framed(), limit: 64)
+        let before = messages.buffered
+        #expect(before == .zero)
+        let first = try await messages.next()
+        #expect(first == plain[3])
+        let after = messages.buffered
+        #expect(after == 3)
+        try await writer.finish()
+    }
+
+    @Test func `closing a prefixed reader closes the reader below, also with the prefix unread`() async throws {
+        let pair = Stream.Memory.pair()
+        var writer = pair.first.writer
+        await Stream.Prefixed(Stream.Laws.bytes(1, 2)[...], pair.second.reader).close()
+        do throws(Stream.Memory.Failure) {
+            try await Stream.Laws.send(&writer, Stream.Laws.bytes(3))
+            Issue.record("the reader below is still open")
+        } catch {
+            #expect(error == .closed)
+        }
+    }
+
     @Test func `a cancelled next loses no byte`() async throws {
         let pair = Stream.Memory.pair(capacity: 64)
         var writer = pair.first.writer
