@@ -25,15 +25,54 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - watchOS 27
 - visionOS 27
 
+## Interface
+
+### Stream
+
+- `Stream` (enum)
+- `Stream.Decoded` (enum)
+- `Stream.Decoder` (protocol)
+- `Stream.Duplex` (struct)
+- `Stream.Lines` (struct)
+- `Stream.Lines.Message` (typealias)
+- `Stream.Messages` (struct)
+- `Stream.Messages.Failure` (enum)
+- `Stream.Prefixed` (struct)
+- `Stream.Reader` (protocol)
+- `Stream.Writer` (protocol)
+
+### Stream_Test_Support
+
+- `Stream.Laws` (enum)
+- `Stream.Laws.Got` (enum)
+- `Stream.Laws.Kind` (enum)
+- `Stream.Laws.Law` (typealias)
+- `Stream.Laws.Pair` (struct)
+- `Stream.Laws.Traits` (struct)
+- `Stream.Laws.Violation` (struct)
+- `Stream.Lockstep` (enum)
+- `Stream.Lockstep.Duplex` (typealias)
+- `Stream.Lockstep.Failure` (typealias)
+- `Stream.Lockstep.Reader` (struct)
+- `Stream.Lockstep.Writer` (struct)
+- `Stream.Memory` (enum)
+- `Stream.Memory.Duplex` (typealias)
+- `Stream.Memory.Ends` (struct)
+- `Stream.Memory.Failure` (enum)
+- `Stream.Memory.Reader` (struct)
+- `Stream.Memory.Writer` (struct)
+
 ## Laws
 
 - `Stream.Laws.abandonment(of:traits:)`
 - `Stream.Laws.completion(of:traits:)`
 - `Stream.Laws.concurrency(of:traits:)`
 - `Stream.Laws.cut(of:traits:)`
+- `Stream.Laws.desertion(of:traits:)`
 - `Stream.Laws.emptiness(of:traits:)`
 - `Stream.Laws.end(of:traits:)`
 - `Stream.Laws.independence(of:traits:)`
+- `Stream.Laws.interruption(of:traits:)`
 - `Stream.Laws.limit(of:_:)`
 - `Stream.Laws.order(of:traits:)`
 - `Stream.Laws.pieces(of:_:)`
@@ -47,4 +86,5 @@ Licence: AGPL 3.0 only, or the [commercial licence](https://rule.codes/licence),
 - `Stream.Laws.truncation(of:_:)`
 - `Stream.Laws.violations(traits:milliseconds:of:)`
 - `Stream.Laws.waking(of:traits:)`
+- `Stream.Laws.watch(milliseconds:_:)`
 - `Stream.Laws.writing(of:traits:)`
