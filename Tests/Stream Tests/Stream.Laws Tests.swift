@@ -105,4 +105,14 @@ private func faulty(_ fault: Faulty.Fault, capacity: Cardinal = 64) -> Make {
         let make = faulty(.deaf)
         broken(await Stream.Laws.watch(milliseconds: 500) { await Stream.Laws.session(of: make, traits: Faulty.traits) }, "Every operation ends.")
     }
+
+    @Test func `the pattern's copied blocks hold the bytes of its formula`() {
+        let pattern = Stream.Laws.pattern(200_000, seed: 17)
+        #expect(pattern.count == 200_000)
+        let wrong = pattern.indices.first { index in
+            let mixed = (index &* 17 &+ index) >> 8
+            return pattern[index] != Byte(bitPattern: UInt8(truncatingIfNeeded: mixed &+ index))
+        }
+        #expect(wrong == nil)
+    }
 }

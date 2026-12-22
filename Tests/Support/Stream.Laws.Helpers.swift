@@ -66,11 +66,18 @@ extension Stream.Laws {
     }
 
     public static func pattern(_ count: Cardinal, seed: UInt = 31) -> [Byte] {
+        let total = Int(bitPattern: count)
         let factor = Int(bitPattern: seed)
-        return (0..<Int(bitPattern: count)).map { (index: Int) -> Byte in
+        let block = (0..<min(total, 65_536)).map { (index: Int) -> Byte in
             let mixed: Int = (index &* factor &+ index) >> 8
             return Byte(bitPattern: UInt8(truncatingIfNeeded: mixed &+ index))
         }
+        var bytes = block
+        bytes.reserveCapacity(total)
+        while bytes.count < total {
+            if total - bytes.count >= block.count { bytes += block } else { bytes += block[..<(total - bytes.count)] }
+        }
+        return bytes
     }
 
     public static func pause(milliseconds: UInt64) async {

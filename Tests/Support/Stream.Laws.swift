@@ -311,7 +311,7 @@ extension Stream.Laws {
         await pair.second.writer.close()
         if let spoiled = spoiled(result) { return spoiled }
         guard kind == .cancelled else { return broken(kind == nil ? "the write did not wait (stall too small?)" : "the write threw \(kind.map { "\($0)" } ?? ""), not `.cancelled`") }
-        guard big.starts(with: result.bytes) else { return broken("\(result.bytes.count) bytes arrived that are not a prefix of the write") }
+        guard result.bytes.count <= big.count, Array(big[..<result.bytes.count]) == result.bytes else { return broken("\(result.bytes.count) bytes arrived that are not a prefix of the write") }
         switch result {
         case .failure(_, let f) where t.read(f) == .cut: return t.tellsCut ? nil : broken("the close read as a cut, from a stream that does not tell one")
         case .end: return t.tellsCut ? broken("the close read as a clean end") : nil
