@@ -6,7 +6,7 @@ extension Stream {
 
         let parse: @Sendable (Span<Byte>) throws(Failure) -> sending Value
 
-        var separators = Separators([[Byte(bitPattern: 0x0A)], [Byte(bitPattern: 0x0D), Byte(bitPattern: 0x0A)]])
+        var separators = Separators.lines
 
         public init(_ parse: @escaping @Sendable (Span<Byte>) throws(Failure) -> sending Value) { self.parse = parse }
     }
