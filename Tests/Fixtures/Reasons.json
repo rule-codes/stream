@@ -1,0 +1,156 @@
+[
+  {
+    "place": "Sources/Stream/Stream.Lines.swift isReturned index",
+    "digest": "68256d77ca791dac-9aa80ace83e86a44",
+    "claim": "safe",
+    "reason": "last is the last of the indices of line itself, by `if let last = line.indices.last`, so it is an index of line.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Lines.swift decode index",
+    "digest": "13456ac46e36ee6f-4597ec09e81b1f22",
+    "claim": "safe",
+    "reason": "found.start is a value of the loop `for start in min(searched, input.count)..<input.count` in Separators.first(in:ended:), so it is never negative, which is all that extracting(first:) asks.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Lines.swift end index",
+    "digest": "629abed2d364ae1e-8133ef03ab811a14",
+    "claim": "safe",
+    "reason": "The number handed over is written here as 1 or 0, never negative, which is all that extracting(droppingLast:) asks.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Messages.swift surrender index",
+    "digest": "b62af98c8c3efb2b-2e3ff7c1d03629b4",
+    "claim": "safe",
+    "reason": "start is from 0 to buffer.count: it begins at 0, `use` adds only what its guard leaves, from 0 to buffer.count - start, and `fill` sets it to 0 right after it takes start bytes off the front of buffer; buffer only grows elsewhere.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Messages.swift next index",
+    "digest": "55b04ab6e35b1238-fd42991d929f2593",
+    "claim": "safe",
+    "reason": "start is never negative, which is all that extracting(droppingFirst:) asks: it begins at 0, `use` adds only what `guard consumed >= 0` leaves, and `fill` sets it to 0.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Messages.swift next arithmetic",
+    "digest": "6b4888cc8df759e5-fd42991d929f2593",
+    "claim": "safe",
+    "reason": "taken plus the bytes held stays at most limit, an Int: `fill` reads at most `min(piece, limit - held)` bytes, `use` lets only bytes that are held be consumed, so this moves them from one count to the other, and every other write of taken sets it to 0.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Messages.swift next index",
+    "digest": "099a9a9039b100f2-fd42991d929f2593",
+    "claim": "safe",
+    "reason": "start is never negative, which is all that extracting(droppingFirst:) asks: it begins at 0, `use` adds only what `guard consumed >= 0` leaves, and `fill` sets it to 0.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Messages.swift use arithmetic",
+    "digest": "5c0ae025196866b7-e48b0d838b18725c",
+    "claim": "safe",
+    "reason": "The guard on the line before leaves a consumed from 0 to buffer.count - start, so the sum is at most buffer.count.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Messages.swift fill precondition",
+    "digest": "42d75ee1e85d876f-7a36052399745fc4",
+    "claim": "safe",
+    "reason": "start is from 0 to buffer.count: it begins at 0, `use` adds only what its guard leaves, from 0 to buffer.count - start, and this function sets it to 0 on the next line; buffer only grows elsewhere.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Messages.swift fill arithmetic",
+    "digest": "0794de1232916b6d-7a36052399745fc4",
+    "claim": "safe",
+    "reason": "The sum is at most limit, an Int: `fill` reads at most `min(piece, limit - held)` bytes, and `use` lets only bytes that are held be consumed, so `taken += consumed` moves them from one count to the other.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Messages.swift fill arithmetic",
+    "digest": "10b5347d22f21045-7a36052399745fc4",
+    "claim": "safe",
+    "reason": "limit is `Int(clamping:)` of an unsigned number and held is the sum of two counts, so neither is negative and the difference of the two always fits.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Messages.swift fill precondition",
+    "digest": "7bf42de421a0d746-7a36052399745fc4",
+    "claim": "safe",
+    "reason": "The line before, `guard room > 0 else { throw .limit }`, leaves a count of at least 1, and a Byte is one byte, so the size is room itself and fits an Int.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Parts.swift step index",
+    "digest": "93fbdb09ed1ac4d8-f3efdebfc5910af6",
+    "claim": "safe",
+    "reason": "offset is never negative, which is all that extracting(droppingFirst:) asks: decode hands over min(given, input.count) and end hands over given, which begins at 0 and is only set to 0 or to a count that step(_:from:) gave, offset plus found.end or input.count.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Parts.swift step arithmetic",
+    "digest": "683aac7199df48f2-f3efdebfc5910af6",
+    "claim": "safe",
+    "reason": "found lies in rest, the part of input after offset bytes, since first(in:ended:) gives a separator only where `room` is its whole count; so the sum is at most input.count.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Parts.swift step index",
+    "digest": "1ac96fde96bbb4c7-f3efdebfc5910af6",
+    "claim": "safe",
+    "reason": "found.start is a value of the loop `for start in min(searched, input.count)..<input.count` in Separators.first(in:ended:) and found.end is that plus a count, so neither is negative, which is all that extracting(first:) asks.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Separators.swift init index",
+    "digest": "3d2b28b47802e928-0839b2addf697207",
+    "claim": "safe",
+    "reason": "head is a UInt8, so head >> 6 is from 0 to 3, and heads is a SIMD4, which has four places.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Separators.swift first range",
+    "digest": "6289cacb7876ea2b-4a46e521448aacec",
+    "claim": "safe",
+    "reason": "The lower bound is the smaller of searched and input.count, so it never passes input.count.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Separators.swift first index",
+    "digest": "2084e6cd47a30133-4a46e521448aacec",
+    "claim": "safe",
+    "reason": "start comes from `min(searched, input.count)..<input.count`, and searched is never negative: it begins at 0 and is only set to 0, to such a start or to the count of an input.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Separators.swift first index",
+    "digest": "5c5545279fc8f2e5-4a46e521448aacec",
+    "claim": "safe",
+    "reason": "byte is a UInt8, so byte >> 6 is from 0 to 3, and heads is a SIMD4, which has four places.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Separators.swift first range",
+    "digest": "0db1b229a6a0bb90-4a46e521448aacec",
+    "claim": "safe",
+    "reason": "`where !separator.isEmpty` leaves only a separator with a byte, and start is below input.count by the loop's range, so room, the smaller of the two counts, is at least 1.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Separators.swift first index",
+    "digest": "05a22aa7470d63be-4a46e521448aacec",
+    "claim": "safe",
+    "reason": "$0 is from 1 to below room, and `let room = min(separator.count, input.count - start)` is at most separator.count.",
+    "writer": 9731
+  },
+  {
+    "place": "Sources/Stream/Stream.Separators.swift first index",
+    "digest": "c2ab1af511b9a462-4a46e521448aacec",
+    "claim": "safe",
+    "reason": "$0 is from 1 to below room, and `let room = min(separator.count, input.count - start)` keeps start + $0 below input.count.",
+    "writer": 9731
+  }
+]

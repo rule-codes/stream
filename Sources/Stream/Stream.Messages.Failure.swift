@@ -7,5 +7,7 @@ extension Stream.Messages where Below: ~Copyable, Decoder: ~Copyable {
         case message(Decoder.Failure)
 
         case limit
+
+        case overrun
     }
 }

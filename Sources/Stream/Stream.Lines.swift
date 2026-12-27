@@ -14,9 +14,9 @@ extension Stream {
 
 extension Stream.Lines where Value: ~Copyable {
 
-    static func content(of line: Span<Byte>) -> Range<Int> {
-        guard let last = line.indices.last, line[last] == Byte(bitPattern: 0x0D) else { return line.indices }
-        return 0..<last
+    static func isReturned(_ line: Span<Byte>) -> Bool {
+        if let last = line.indices.last, line[last] == Byte(bitPattern: 0x0D) { return true }
+        return false
     }
 }
 
@@ -26,17 +26,16 @@ extension Stream.Lines: Stream.Decoder where Value: ~Copyable {
 
     public mutating func decode(_ input: Span<Byte>) throws(Failure) -> sending Stream.Decoded<Result<Value, Failure>> {
         guard let found = separators.first(in: input, ended: false) else { return .more(consumed: 0) }
-        let end = found.start + found.separator.count
-        guard found.start > 0 else { return .skipped(consumed: end) }
+        guard found.start > 0 else { return .skipped(consumed: found.end) }
         let message: Result<Value, Failure>
-        do throws(Failure) { message = .success(try parse(input.extracting(..<found.start))) } catch { message = .failure(error) }
-        return .message(message, consumed: end)
+        do throws(Failure) { message = .success(try parse(input.extracting(first: found.start))) } catch { message = .failure(error) }
+        return .message(message, consumed: found.end)
     }
 
     public mutating func end(_ rest: Span<Byte>) throws(Failure) -> sending Result<Value, Failure>? {
         separators.searched = 0
-        let content = Self.content(of: rest)
+        let content = rest.extracting(droppingLast: Self.isReturned(rest) ? 1 : 0)
         guard !content.isEmpty else { return nil }
-        return .success(try parse(rest.extracting(content)))
+        return .success(try parse(content))
     }
 }

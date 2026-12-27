@@ -152,6 +152,15 @@ private struct Counting: Stream.Decoder, Sendable {
     mutating func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? { try commented.end(rest) }
 }
 
+private struct Misjudging: Stream.Decoder, Sendable {
+
+    let step: Stream.Decoded<[Byte]>
+
+    func decode(_ input: Span<Byte>) throws(Wrong) -> sending Stream.Decoded<[Byte]> { input.isEmpty ? .more(consumed: 0) : step }
+
+    func end(_ rest: Span<Byte>) throws(Wrong) -> sending [Byte]? { nil }
+}
+
 private let plain: [[Byte]] = [Stream.Laws.pattern(1), [], Stream.Laws.bytes(65).flatMap { [Byte](repeating: $0, count: 300) }, Stream.Laws.bytes(1, 2, 3, 4, 5)]
 
 private func framed(_ message: [Byte]) -> [Byte] { Stream.Laws.bytes(UInt8(message.count >> 8), UInt8(message.count & 255)) + message }
@@ -181,6 +190,47 @@ private func line(_ message: [Byte]) -> [Byte] { message + Stream.Laws.bytes(10)
         #expect(await Stream.Laws.pieces(of: Commented(), messages) == nil)
         #expect(await Stream.Laws.limit(of: Commented(), messages[2]) == nil)
         #expect(await Stream.Laws.skipping(of: Commented(), Stream.Laws.bytes(35, 1, 2, 3, 10), messages[3]) == nil)
+    }
+
+    @Test(arguments: [-1, 4, .min, .max])
+    func `a decoder that used less than nothing or more than it was given is a failure that stays`(consumed: Int) async throws {
+        for step in [.message([], consumed: consumed), .more(consumed: consumed), .skipped(consumed: consumed)] as [Stream.Decoded<[Byte]>] {
+            let pair = Stream.Memory.pair()
+            #expect(await Stream.Laws.finish(pair.first.writer, sending: Stream.Laws.bytes(1, 2, 3)) == nil)
+            var messages = Stream.Messages(pair.second.reader, Misjudging(step: step), limit: 64)
+            for _ in 0..<2 {
+                do throws(Stream.Messages<Stream.Memory.Reader, Misjudging>.Failure) {
+                    _ = try await messages.next()
+                    Issue.record("a wrong count gave a message or an end")
+                } catch {
+                    let overrun = if case .overrun = error { true } else { false }
+                    #expect(overrun)
+                }
+            }
+            #expect(messages.buffered == 3)
+        }
+    }
+
+    @Test(arguments: [(0, 1), (1, 0), (0, 0)] as [(Cardinal, Cardinal)])
+    func `a layer without room for one byte is over its limit`(limit: Cardinal, piece: Cardinal) async {
+        let pair = Stream.Memory.pair()
+        #expect(await Stream.Laws.finish(pair.first.writer, sending: line([])) == nil)
+        var messages = Stream.Messages(pair.second.reader, Lines(), limit: limit, piece: piece)
+        do throws(Stream.Messages<Stream.Memory.Reader, Lines>.Failure) {
+            _ = try await messages.next()
+            Issue.record("a byte came in without room for it")
+        } catch {
+            let limited = if case .limit = error { true } else { false }
+            #expect(limited)
+        }
+    }
+
+    @Test func `a limit beyond Int is no limit`() async throws {
+        let pair = Stream.Memory.pair()
+        #expect(await Stream.Laws.finish(pair.first.writer, sending: line(plain[0])) == nil)
+        var messages = Stream.Messages(pair.second.reader, Lines(), limit: Cardinal(UInt.max))
+        let first = try await messages.next()
+        #expect(first == plain[0])
     }
 
     @Test func `a message that failed stays failed, also when good messages follow`() async throws {

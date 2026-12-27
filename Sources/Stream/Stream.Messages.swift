@@ -24,14 +24,15 @@ extension Stream {
 
         var again = false
 
+        var isBroken = false
+
         var state = State.open
 
         public init(_ below: consuming Below, _ decoder: consuming Decoder, limit: Cardinal, piece: Cardinal = 4096) {
-            precondition(limit > .zero && piece > .zero)
             self.below = below
             self.decoder = decoder
-            self.limit = Int(bitPattern: limit)
-            self.piece = Int(bitPattern: piece)
+            self.limit = Int(clamping: limit)
+            self.piece = Int(clamping: piece)
         }
     }
 }
@@ -40,7 +41,7 @@ extension Stream.Messages: Sendable where Below: Sendable & ~Copyable, Decoder: 
 
 extension Stream.Messages where Below: ~Copyable, Decoder: ~Copyable {
 
-    public var buffered: Cardinal { Cardinal(UInt(buffer.count - start)) }
+    public var buffered: Cardinal { Cardinal(UInt(clamping: buffer.count - start)) }
 
     public consuming func surrender() -> Stream.Prefixed<Below> {
         Stream.Prefixed(buffer[start...], below)
@@ -50,42 +51,43 @@ extension Stream.Messages where Below: ~Copyable, Decoder: ~Copyable {
 extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Decoder: ~Copyable {
 
     public mutating func next() async throws(Failure) -> sending Decoder.Message? {
-        if case .broken(let failure) = state { throw .message(failure) }
-        while true {
+        asking: while true {
+            guard !isBroken else {
+                if case .broken(let failure) = state { throw .message(failure) }
+                throw .overrun
+            }
             reading: while start < buffer.count || again {
                 again = false
                 let step: Stream.Decoded<Decoder.Message>
-                do throws(Decoder.Failure) { step = try decoder.decode(buffer.span.extracting(start...)) } catch {
-                    state = .broken(error)
-                    throw .message(error)
+                do throws(Decoder.Failure) { step = try decoder.decode(buffer.span.extracting(droppingFirst: start)) } catch {
+                    fail(error)
+                    continue asking
                 }
+                let consumed = step.consumed
+                guard use(consumed) else { continue asking }
                 switch consume step {
-                case .message(let message, let consumed):
-                    start += consumed
+                case .message(let message, _):
                     taken = 0
                     again = true
                     return message
 
-                case .more(let consumed):
-                    start += consumed
+                case .more:
                     taken += consumed
                     if consumed == 0 { break reading }
 
-                case .skipped(let consumed):
-                    start += consumed
+                case .skipped:
                     taken = 0
                     if consumed == 0 { break reading }
                 }
             }
             switch state {
-            case .ended: return nil
-            case .broken(let failure): throw .message(failure)
+            case .ended, .broken: return nil
 
             case .drained:
                 state = .ended
-                do throws(Decoder.Failure) { return try decoder.end(buffer.span.extracting(start...)) } catch {
-                    state = .broken(error)
-                    throw .message(error)
+                do throws(Decoder.Failure) { return try decoder.end(buffer.span.extracting(droppingFirst: start)) } catch {
+                    fail(error)
+                    continue asking
                 }
 
             case .open: try await fill()
@@ -93,22 +95,32 @@ extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Dec
         }
     }
 
+    mutating func fail(_ failure: Decoder.Failure) {
+        isBroken = true
+        state = .broken(failure)
+    }
+
+    mutating func use(_ consumed: Int) -> Bool {
+        guard consumed >= 0, consumed <= buffer.count - start else {
+            isBroken = true
+            return false
+        }
+        start += consumed
+        return true
+    }
+
     mutating func fill() async throws(Failure) {
         buffer.removeFirst(start)
         start = 0
         let held = taken + buffer.count
-        guard held < limit else { throw .limit }
         let room = min(piece, limit - held)
+        guard room > 0 else { throw .limit }
         let scratch = UnsafeMutableBufferPointer<Byte>.allocate(capacity: room)
         defer { unsafe scratch.deallocate() }
         var output = unsafe OutputSpan(buffer: scratch, initializedCount: 0)
         let end: Void?
-        do throws(Below.Failure) { end = try await below.read(into: &output) } catch {
-            _ = unsafe output.finalize(for: scratch)
-            throw .below(error)
-        }
-        let count = unsafe output.finalize(for: scratch)
-        unsafe buffer.append(contentsOf: UnsafeBufferPointer(rebasing: scratch[..<count]))
+        do throws(Below.Failure) { end = try await below.read(into: &output) } catch { throw .below(error) }
+        output.span.withUnsafeBufferPointer { bytes in unsafe buffer.append(contentsOf: bytes) }
         if end != nil { state = .drained }
     }
 }

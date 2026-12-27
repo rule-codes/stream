@@ -78,6 +78,27 @@ private let ends = [text("\n"), text("\r"), text("\r\n")]
         }
     }
 
+    @Test(arguments: [[], [""]] as [[String]])
+    func `without a separator that has a byte the whole input is one part`(names: [String]) async throws {
+        let separators = names.map { [Byte](utf8: $0) }
+        #expect(try await parts(text("a\nb"), after: 0b1, Stream.Parts(separators: separators)) == [Stream.Part(text("a\nb"), separator: nil)])
+        #expect(try await parts(text("a\nb"), Stream.Parts(separators: separators + [text("\n")])).map(\.bytes) == [text("a"), text("b")])
+    }
+
+    @Test func `an input shorter than what was searched or given before holds nothing new`() {
+        let input = text("ab\ncd")
+        var searched = Stream.Parts(separators: [text("\r\n")])
+        #expect(searched.decode(input.span) == .more(consumed: 0))
+        #expect(searched.decode(input.span.extracting(first: 1)) == .more(consumed: 0))
+        var given = Stream.Parts(separators: [text("\n")])
+        #expect(given.end(input.span) == Stream.Part(text("ab"), separator: text("\n")))
+        #expect(given.end(input.span.extracting(first: 1)) == nil)
+        #expect(given.decode(input.span.extracting(first: 1)) == .more(consumed: 1))
+        var lines = Stream.Lines<Int, Never> { $0.count }
+        #expect(lines.decode(input.span.extracting(first: 2)) == .more(consumed: 0))
+        #expect(lines.decode(input.span.extracting(first: 1)) == .more(consumed: 0))
+    }
+
     @Test func `empty parts are kept or dropped`() async throws {
         let input = text("\na\n\nb\n\n")
         #expect(try await parts(input, Stream.Parts(separators: [text("\n")], empty: .kept)).map(\.bytes) == [[], text("a"), [], text("b"), []])

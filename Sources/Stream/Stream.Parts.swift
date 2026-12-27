@@ -26,15 +26,16 @@ extension Stream.Parts {
 
     static func copy(_ bytes: Span<Byte>) -> [Byte] { bytes.withUnsafeBufferPointer { unsafe Array($0) } }
 
-    mutating func step(_ input: Span<Byte>) -> Stream.Decoded<Stream.Part> {
-        guard let found = separators.first(in: input, ended: ended) else {
-            guard ended, !input.isEmpty else { return .more(consumed: 0) }
+    mutating func step(_ input: Span<Byte>, from offset: Int) -> Stream.Decoded<Stream.Part> {
+        let rest = input.extracting(droppingFirst: offset)
+        guard let found = separators.first(in: rest, ended: ended) else {
+            guard ended, !rest.isEmpty else { return .more(consumed: offset) }
             separators.searched = 0
-            return .message(Stream.Part(Self.copy(input), separator: nil), consumed: input.count)
+            return .message(Stream.Part(Self.copy(rest), separator: nil), consumed: input.count)
         }
-        let end = found.start + found.separator.count
+        let end = offset + found.end
         if found.start == 0, empty == .dropped { return .skipped(consumed: end) }
-        let bytes = input.extracting(..<(separator == .kept ? end : found.start))
+        let bytes = rest.extracting(first: separator == .kept ? found.end : found.start)
         return .message(Stream.Part(Self.copy(bytes), separator: found.separator), consumed: end)
     }
 }
@@ -42,24 +43,20 @@ extension Stream.Parts {
 extension Stream.Parts: Stream.Decoder {
 
     public mutating func decode(_ input: Span<Byte>) -> sending Stream.Decoded<Stream.Part> {
-        let before = given
+        let offset = min(given, input.count)
         given = 0
-        return switch step(input.extracting(before...)) {
-        case .message(let part, let consumed): .message(part, consumed: before + consumed)
-        case .more(let consumed): .more(consumed: before + consumed)
-        case .skipped(let consumed): .skipped(consumed: before + consumed)
-        }
+        return step(input, from: offset)
     }
 
     public mutating func end(_ rest: Span<Byte>) -> sending Stream.Part? {
         ended = true
         while true {
-            switch step(rest.extracting(given...)) {
+            switch step(rest, from: given) {
             case .message(let part, let consumed):
-                given += consumed
+                given = consumed
                 return part
 
-            case .skipped(let consumed): given += consumed
+            case .skipped(let consumed): given = consumed
             case .more: return nil
             }
         }

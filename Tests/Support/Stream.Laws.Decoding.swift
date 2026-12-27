@@ -29,7 +29,7 @@ extension Stream.Laws {
                 return .end(messages)
             } catch {
                 switch error {
-                case .below, .message: return .inside(messages)
+                case .below, .message, .overrun: return .inside(messages)
                 case .limit: return .limit(messages)
                 }
             }
