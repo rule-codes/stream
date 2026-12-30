@@ -51,3 +51,6 @@ extension Stream.Duplex where Reader: ~Copyable, Writer: ~Copyable {
         await reader.close()
     }
 }
+
+extension Stream.Duplex: Swift.Equatable where Reader: Swift.Equatable, Writer: Swift.Equatable {}
+extension Stream.Duplex: Swift.Hashable where Reader: Swift.Hashable, Writer: Swift.Hashable {}

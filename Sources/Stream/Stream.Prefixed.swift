@@ -31,3 +31,6 @@ extension Stream.Prefixed: Stream.Reader where Below: ~Copyable {
     @inlinable
     public consuming func close() async { await below.close() }
 }
+
+extension Stream.Prefixed: Swift.Equatable where Below: Swift.Equatable {}
+extension Stream.Prefixed: Swift.Hashable where Below: Swift.Hashable {}
