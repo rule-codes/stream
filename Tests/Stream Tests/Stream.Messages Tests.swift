@@ -296,6 +296,23 @@ private func line(_ message: [Byte]) -> [Byte] { message + Stream.Laws.bytes(10)
         try await writer.finish()
     }
 
+    @Test func `the room of one large message is given back once it is read, and what follows it stays`() async throws {
+        let pair = Stream.Memory.pair(capacity: 131_072)
+        let large = Stream.Laws.bytes(65).flatMap { [Byte](repeating: $0, count: 65_535) }
+        #expect(await Stream.Laws.finish(pair.first.writer, sending: framed(large) + framed(plain[3]) + framed(plain[0])) == nil)
+        var messages = Stream.Messages(pair.second.reader, Framed(), limit: 131_072)
+        let first = try await messages.next()
+        #expect(first == large)
+        let room = messages.room
+        #expect(room < 16_384)
+        let second = try await messages.next()
+        #expect(second == plain[3])
+        let third = try await messages.next()
+        #expect(third == plain[0])
+        let end = try await messages.next()
+        #expect(end == nil)
+    }
+
     @Test func `closing a prefixed reader closes the reader below, also with the prefix unread`() async throws {
         let pair = Stream.Memory.pair()
         var writer = pair.first.writer

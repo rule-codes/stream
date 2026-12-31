@@ -41,7 +41,11 @@ extension Stream.Messages: Sendable where Below: Sendable & ~Copyable, Decoder: 
 
 extension Stream.Messages where Below: ~Copyable, Decoder: ~Copyable {
 
+    static var kept: Int { 65_536 }
+
     public var buffered: Cardinal { Cardinal(UInt(clamping: buffer.count - start)) }
+
+    package var room: Cardinal { Cardinal(UInt(clamping: buffer.capacity)) }
 
     public consuming func surrender() -> Stream.Prefixed<Below> {
         Stream.Prefixed(buffer[start...], below)
@@ -106,6 +110,10 @@ extension Stream.Messages: Iterator.Async.`Protocol` where Below: ~Copyable, Dec
             return false
         }
         start += consumed
+        if buffer.capacity > Self.kept, buffer.count - start < buffer.capacity / 4 {
+            buffer = Swift.Array(buffer[start...])
+            start = 0
+        }
         return true
     }
 
