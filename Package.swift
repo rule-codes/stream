@@ -20,6 +20,7 @@ let package = Package(
         .package(url: "https://github.com/rule-codes/cardinal", branch: "main"),
         .package(url: "https://github.com/rule-codes/either", branch: "main"),
         .package(url: "https://github.com/rule-codes/iterator", branch: "main"),
+        .package(url: "https://github.com/rule-codes/standard-library-extensions", branch: "main"),
     ],
     targets: [
         .target(
@@ -48,6 +49,7 @@ let package = Package(
                 .product(name: "Byte", package: "byte"),
                 .product(name: "Either", package: "either"),
                 .product(name: "Iterator", package: "iterator"),
+                .product(name: "Standard Library Extensions Test Support", package: "standard-library-extensions"),
             ],
             path: "Tests/Stream Tests"
         ),

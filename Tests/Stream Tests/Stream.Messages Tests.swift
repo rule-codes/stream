@@ -1,5 +1,6 @@
 import Byte
 import Iterator
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import Testing
@@ -167,7 +168,7 @@ private func framed(_ message: [Byte]) -> [Byte] { Stream.Laws.bytes(UInt8(messa
 
 private func line(_ message: [Byte]) -> [Byte] { message + Stream.Laws.bytes(10) }
 
-@Suite(.timeLimit(.minutes(1))) struct `Stream.Messages Tests` {
+@Suite(.hang) struct `Stream.Messages Tests` {
 
     @Test func `a decoder that waits for a whole frame keeps every law`() async {
         let messages = plain.map { (bytes: framed($0), message: $0) }

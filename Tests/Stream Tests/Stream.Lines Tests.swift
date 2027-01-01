@@ -1,5 +1,6 @@
 import Byte
 import Iterator
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import Testing
@@ -27,7 +28,7 @@ private let examples: [Example] = [
     (text("\"a\rb\"\n"), .success(text("a\rb"))),
 ]
 
-@Suite(.timeLimit(.minutes(1))) struct `Stream.Lines Tests` {
+@Suite(.hang) struct `Stream.Lines Tests` {
 
     @Test func `one value on each line keeps the laws, and a bad line does not end the stream`() async {
         #expect(await Stream.Laws.pieces(of: quoted, examples) == nil)

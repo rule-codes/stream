@@ -1,4 +1,5 @@
 import Byte
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import Testing
@@ -15,7 +16,7 @@ private func faulty(_ fault: Faulty.Fault, capacity: Cardinal = 64) -> Make {
     { () throws(Never) in Faulty.pair(fault, capacity: capacity) }
 }
 
-@Suite(.timeLimit(.minutes(1))) struct `Stream.Laws Tests` {
+@Suite(.hang) struct `Stream.Laws Tests` {
 
     @Test func `order reports a stream that turns each write around`() async {
         broken(await Stream.Laws.order(of: faulty(.reversed), traits: Faulty.traits), "Bytes arrive in the order in which they were written.")

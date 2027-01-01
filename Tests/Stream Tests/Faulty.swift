@@ -62,8 +62,7 @@ enum Faulty {
         mutating func write(_ bytes: Span<Byte>) async throws(Failure) {
             if fault == .halfDuplex, side.reading.load(ordering: .sequentiallyConsistent) { throw .closed }
             if fault == .waitsForReader {
-                let deadline = ContinuousClock.now.advanced(by: .milliseconds(2000))
-                while side.reading.load(ordering: .sequentiallyConsistent), ContinuousClock.now < deadline, !Task.isCancelled { await Stream.Laws.pause(milliseconds: 1) }
+                while side.reading.load(ordering: .sequentiallyConsistent), !Task.isCancelled { await Stream.Laws.pause(milliseconds: 1) }
             }
             do throws(Failure) {
                 guard fault == .reversed else { return try await base.write(bytes) }

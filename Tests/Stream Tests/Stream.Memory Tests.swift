@@ -1,5 +1,6 @@
 import Byte
 import Either
+import Standard_Library_Extensions_Test_Support
 import Stream
 import Stream_Test_Support
 import Testing
@@ -18,7 +19,7 @@ private func kind(_ failure: Either<Stream.Memory.Failure, Stream.Memory.Failure
     }
 }
 
-@Suite(.timeLimit(.minutes(1))) struct `Stream.Memory Tests` {
+@Suite(.hang) struct `Stream.Memory Tests` {
 
     @Test(arguments: [1, 64, 4096]) func `the in-memory pair keeps every law`(capacity: UInt) async {
         let broken = await Stream.Laws.violations(traits: .init(tellsCut: true, stall: Cardinal(capacity + 1), read: { kind($0) }, write: { kind($0) }), milliseconds: 30_000) {
