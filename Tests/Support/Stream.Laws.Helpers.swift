@@ -27,7 +27,7 @@ extension Stream.Laws {
         var all: [Byte] = []
         let buffer = UnsafeMutableBufferPointer<Byte>.allocate(capacity: Int(bitPattern: chunk))
         defer { unsafe buffer.deallocate() }
-        while Cardinal(UInt(bitPattern: all.count)) < limit {
+        while Cardinal(counting: all) < limit {
             var output = unsafe OutputSpan(buffer: buffer, initializedCount: 0)
             let end: R.End?
             do throws(R.Failure) { end = try await reader.read(into: &output) } catch {

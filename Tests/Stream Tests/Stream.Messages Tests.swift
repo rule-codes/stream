@@ -229,7 +229,7 @@ private func line(_ message: [Byte]) -> [Byte] { message + Stream.Laws.bytes(10)
     @Test func `a limit beyond Int is no limit`() async throws {
         let pair = Stream.Memory.pair()
         #expect(await Stream.Laws.finish(pair.first.writer, sending: line(plain[0])) == nil)
-        var messages = Stream.Messages(pair.second.reader, Lines(), limit: Cardinal(UInt.max))
+        var messages = Stream.Messages(pair.second.reader, Lines(), limit: Cardinal.max)
         let first = try await messages.next()
         #expect(first == plain[0])
     }
